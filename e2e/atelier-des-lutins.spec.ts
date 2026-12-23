@@ -170,7 +170,7 @@ test("partie, construction, commande, aide, pause et fin", async ({ page }) => {
   expect(tracked.external).toEqual([]);
 });
 
-test("mobile 390 x 844 : construction au doigt, cibles et aucun debordement", async ({ browser }) => {
+test("mobile 390 x 844 : construction au doigt, pincement, cibles et aucun debordement", async ({ browser }) => {
   test.slow();
   const context = await browser.newContext({
     baseURL: test.info().project.use.baseURL,
@@ -196,6 +196,62 @@ test("mobile 390 x 844 : construction au doigt, cibles et aucun debordement", as
   expect(dockBox).not.toBeNull();
   expect(dockBox!.width).toBeGreaterThanOrEqual(44);
   expect(dockBox!.height).toBeGreaterThanOrEqual(44);
+
+  // Pincement a deux doigts : zoome la scene 3D, puis un glissement deplace la camera.
+  const cdp = await context.newCDPSession(page);
+  const canvasBox = await page.locator("canvas").boundingBox();
+  expect(canvasBox).not.toBeNull();
+  const cx = canvasBox!.x + canvasBox!.width / 2;
+  const cy = canvasBox!.y + canvasBox!.height / 2;
+  const camState = () =>
+    page.evaluate(() => {
+      const game = (
+        window as unknown as {
+          __game: { debug: { game: { zoomTarget: number; camTarget: { x: number; z: number } } } };
+        }
+      ).__game.debug.game;
+      return { zoom: game.zoomTarget, x: game.camTarget.x, z: game.camTarget.z };
+    });
+  const beforePinch = await camState();
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: cx - 35, y: cy, id: 1 },
+      { x: cx + 35, y: cy, id: 2 },
+    ],
+  });
+  for (let step = 1; step <= 4; step += 1) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        { x: cx - 35 - step * 15, y: cy, id: 1 },
+        { x: cx + 35 + step * 15, y: cy, id: 2 },
+      ],
+    });
+    await page.waitForTimeout(30);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(async () => (await camState()).zoom).toBeGreaterThan(beforePinch.zoom + 0.1);
+
+  const beforePan = await camState();
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: cx, y: cy, id: 3 }],
+  });
+  for (let step = 1; step <= 4; step += 1) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: cx + step * 16, y: cy + step * 4, id: 3 }],
+    });
+    await page.waitForTimeout(30);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect
+    .poll(async () => {
+      const after = await camState();
+      return Math.hypot(after.x - beforePan.x, after.z - beforePan.z);
+    })
+    .toBeGreaterThan(0.1);
 
   await page.getByRole("button", { name: /Tapis/ }).first().tap();
   const cell = await cellAt(page, 1, 1);
