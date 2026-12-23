@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   COLOR_CSS,
   COLOR_LABEL,
@@ -428,7 +428,7 @@ function Controls() {
   );
 }
 
-function Intro({ ui, game }: { ui: UIState; game: Game }) {
+function Intro({ ui, game, onSettings }: { ui: UIState; game: Game; onSettings: () => void }) {
   const selectedNight = NIGHTS.find((n) => n.id === ui.menuNight) ?? NIGHTS[0];
   const canResume = ui.resumeNight !== null && ui.resumeNight === ui.menuNight;
   return (
@@ -500,6 +500,9 @@ function Intro({ ui, game }: { ui: UIState; game: Game }) {
           <button type="button" className="st-bigbtn st-bigbtn-red" onClick={() => game.startNight(ui.menuNight)}>
             <PlayIcon size={20} /> Commencer la nuit
           </button>
+          <button type="button" className="st-textbtn st-settings-open" onClick={onSettings} aria-label="Réglages">
+            ⚙ Réglages
+          </button>
         </div>
         <div className="mt-2 text-[11px] font-bold text-[#8a5f2c]">
           Un atelier est déjà en marche : ajoutez une Cabine de Peinture rouge et une Emballeuse pour la première commande.
@@ -510,7 +513,94 @@ function Intro({ ui, game }: { ui: UIState; game: Game }) {
   );
 }
 
-function Help({ onClose }: { onClose: () => void }) {
+function Settings({ ui, game, onClose }: { ui: UIState; game: Game; onClose: () => void }) {
+  useEffect(() => {
+    game.setUiModal(true);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      game.setUiModal(false);
+    };
+  }, [game, onClose]);
+  const qualityOrder: Array<{ id: UIState['quality']; label: string }> = [
+    { id: 'auto', label: 'Auto' },
+    { id: 'low', label: 'Basse' },
+    { id: 'high', label: 'Haute' },
+  ];
+  return (
+    <div className="st-settings modal pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-[#050b1f]/55 p-4" onClick={onClose}>
+      <div
+        className="st-settings-modal st-parchment st-pop-in max-h-full w-[430px] max-w-full overflow-y-auto p-5"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="st-settings-heading"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <div id="st-settings-heading" className="text-lg font-black">Réglages</div>
+          <button type="button" className="st-x st-x-dark" id="st-settings-close" onClick={onClose} aria-label="Fermer les réglages">
+            <CloseIcon />
+          </button>
+        </div>
+        <label className="st-setting" htmlFor="st-music-volume">
+          <span className="st-setting-label">Musique</span>
+          <input
+            id="st-music-volume"
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={Math.round(ui.music * 100)}
+            onChange={(e) => game.setMusicVolume(Number(e.target.value) / 100)}
+          />
+          <output id="st-music-out" htmlFor="st-music-volume">{Math.round(ui.music * 100)} %</output>
+        </label>
+        <label className="st-setting" htmlFor="st-sfx-volume">
+          <span className="st-setting-label">Effets</span>
+          <input
+            id="st-sfx-volume"
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={Math.round(ui.sfx * 100)}
+            onChange={(e) => game.setSfxVolume(Number(e.target.value) / 100)}
+          />
+          <output id="st-sfx-out" htmlFor="st-sfx-volume">{Math.round(ui.sfx * 100)} %</output>
+        </label>
+        <div className="st-setting-col">
+          <span className="st-setting-label" id="st-quality-label">Qualité graphique</span>
+          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="st-quality-label">
+            {qualityOrder.map((q) => (
+              <button
+                key={q.id}
+                type="button"
+                className={`st-seg st-qbtn ${ui.quality === q.id ? 'st-seg-on' : ''}`}
+                data-quality={q.id}
+                aria-pressed={ui.quality === q.id}
+                onClick={() => game.setQuality(q.id)}
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-[11px] font-bold text-[#8a5f2c]">Auto choisit Basse en économie de données ou sur appareil modeste.</p>
+        </div>
+        <button type="button" className="st-bigbtn st-bigbtn-green mx-auto mt-4" onClick={onClose}>
+          Compris !
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Help({ onClose, onSettings }: { onClose: () => void; onSettings: () => void }) {
   return (
     <div className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-[#050b1f]/50 p-4" onClick={onClose}>
       <div className="st-parchment st-pop-in max-h-full w-[560px] max-w-full overflow-auto p-5" onClick={(e) => e.stopPropagation()}>
@@ -527,9 +617,21 @@ function Help({ onClose }: { onClose: () => void }) {
           <li>La Catapulte doit viser l’Est (→) pour atteindre le traîneau.</li>
           <li>3 commandes d’affilée sans échec = Frénésie de Noël.</li>
         </ul>
-        <button type="button" className="st-bigbtn st-bigbtn-green mx-auto mt-4" onClick={onClose}>
-          Compris !
-        </button>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <button type="button" className="st-bigbtn st-bigbtn-green" onClick={onClose}>
+            Compris !
+          </button>
+          <button
+            type="button"
+            className="st-textbtn st-settings-open"
+            onClick={() => {
+              onClose();
+              onSettings();
+            }}
+          >
+            ⚙ Réglages
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -615,6 +717,7 @@ function EndScreen({ ui, game }: { ui: UIState; game: Game }) {
 // ---------------------------------------------------------------------------
 export function Hud({ game, ui }: { game: Game; ui: UIState }) {
   const [help, setHelp] = useState(false);
+  const [settings, setSettings] = useState(false);
   const playing = ui.phase === 'playing';
   return (
     <div className="pointer-events-none absolute inset-0 select-none overflow-hidden">
@@ -641,8 +744,9 @@ export function Hud({ game, ui }: { game: Game; ui: UIState }) {
           <div className="text-xs font-semibold opacity-80">Espace pour reprendre : vous pouvez construire pendant la pause</div>
         </div>
       )}
-      {ui.phase === 'intro' && <Intro ui={ui} game={game} />}
-      {help && <Help onClose={() => setHelp(false)} />}
+      {ui.phase === 'intro' && <Intro ui={ui} game={game} onSettings={() => setSettings(true)} />}
+      {help && <Help onClose={() => setHelp(false)} onSettings={() => setSettings(true)} />}
+      {settings && <Settings ui={ui} game={game} onClose={() => setSettings(false)} />}
       {(ui.phase === 'won' || ui.phase === 'lost') && <EndScreen ui={ui} game={game} />}
     </div>
   );

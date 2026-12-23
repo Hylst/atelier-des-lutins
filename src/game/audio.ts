@@ -3,16 +3,25 @@
 // ---------------------------------------------------------------------------
 
 const PENTA = [261.63, 293.66, 329.63, 392.0, 440.0]; // do ré mi sol la
+const MUSIC_MELODY = [523.25, 0, 440, 392, 523.25, 0, 587.33, 0, 659.25, 587.33, 0, 523.25, 440, 0, 392, 440];
+const MUSIC_BASS = [130.81, 146.83, 110.0, 123.47];
+const UNIT = (value: number, fallback: number) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback);
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
   private ambience: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private lastPlay = new Map<string, number>();
   private placeStep = 0;
   private lastPlaceAt = -10;
   private crackleClock = 0;
+  private musicNext = 0;
+  private musicStep = 0;
+  musicVolume = 0.7;
+  sfxVolume = 0.85;
   muted = false;
   started = false;
 
@@ -27,8 +36,16 @@ export class AudioEngine {
       const comp = this.ctx.createDynamicsCompressor();
       this.master.connect(comp);
       comp.connect(this.ctx.destination);
+      this.musicBus = this.ctx.createGain();
+      this.musicBus.gain.value = this.musicVolume;
+      this.musicBus.connect(this.master);
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.gain.value = this.sfxVolume;
+      this.sfxBus.connect(this.master);
       this.noise = this.makePinkNoise();
       this.startAmbience();
+      this.musicNext = this.ctx.currentTime + 0.4;
+      this.musicStep = 0;
       this.started = true;
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
@@ -38,11 +55,25 @@ export class AudioEngine {
     if (this.ctx) void this.ctx.close();
     this.ctx = null;
     this.master = null;
+    this.musicBus = null;
+    this.sfxBus = null;
+    this.ambience = null;
   }
 
+  /** Volumes Musique et Effets séparés, bornés entre 0 et 1, et sourdine. */
+  setVolumes(music: number, sfx: number, muted = this.muted) {
+    this.musicVolume = UNIT(music, this.musicVolume);
+    this.sfxVolume = UNIT(sfx, this.sfxVolume);
+    this.muted = !!muted;
+    if (this.ctx && this.master) {
+      const t = this.ctx.currentTime;
+      this.musicBus?.gain.setTargetAtTime(this.musicVolume, t, 0.04);
+      this.sfxBus?.gain.setTargetAtTime(this.sfxVolume, t, 0.04);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, t, 0.04);
+    }
+  }
   setMuted(m: boolean) {
-    this.muted = m;
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.05);
+    this.setVolumes(this.musicVolume, this.sfxVolume, m);
   }
   toggleMute() {
     this.setMuted(!this.muted);
@@ -87,7 +118,8 @@ export class AudioEngine {
 
   private tone(freq: number, dur: number, type: OscillatorType, gain: number, delay = 0, endFreq?: number) {
     const ctx = this.ctx;
-    if (!ctx || !this.master) return;
+    const dest = this.sfxBus || this.master;
+    if (!ctx || !dest) return;
     const t = ctx.currentTime + delay;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
@@ -98,14 +130,24 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g);
-    g.connect(this.master);
+    g.connect(dest);
     o.start(t);
     o.stop(t + dur + 0.05);
   }
 
-  private burst(dur: number, filter: BiquadFilterType, freq: number, q: number, gain: number, delay = 0, sweepTo?: number) {
+  private burst(
+    dur: number,
+    filter: BiquadFilterType,
+    freq: number,
+    q: number,
+    gain: number,
+    delay = 0,
+    sweepTo?: number,
+    music = false,
+  ) {
     const ctx = this.ctx;
-    if (!ctx || !this.master || !this.noise) return;
+    const dest = (music ? this.musicBus : this.sfxBus) || this.master;
+    if (!ctx || !dest || !this.noise) return;
     const t = ctx.currentTime + delay;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
@@ -120,9 +162,26 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f);
     f.connect(g);
-    g.connect(this.master);
+    g.connect(dest);
     src.start(t, Math.random() * 2);
     src.stop(t + dur + 0.05);
+  }
+
+  /** Note de musique planifiée sur le bus Musique (boîte à musique et grelots). */
+  private musicTone(freq: number, dur: number, type: OscillatorType, gain: number, at: number) {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicBus) return;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, at);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), at + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g);
+    g.connect(this.musicBus);
+    o.start(at);
+    o.stop(at + dur + 0.06);
   }
 
   // ------------------------------------------------------------ ambiance
@@ -130,7 +189,7 @@ export class AudioEngine {
     const ctx = this.ctx!;
     this.ambience = ctx.createGain();
     this.ambience.gain.value = 0.55;
-    this.ambience.connect(this.master!);
+    this.ambience.connect(this.musicBus || this.master!);
 
     // ronronnement mécanique (bruit rose filtré + trémolo lent)
     const mech = ctx.createBufferSource();
@@ -170,13 +229,30 @@ export class AudioEngine {
     fire.start(0, 0.7);
   }
 
-  /** Crépitements aléatoires du feu */
+  /** Crépitements du feu et mélodie d'hiver planifiée sur le bus Musique. */
   update(dt: number) {
-    if (!this.ctx || this.muted) return;
-    this.crackleClock -= dt;
-    while (this.crackleClock <= 0) {
-      this.crackleClock += 0.05 + Math.random() * 0.22;
-      this.burst(0.015 + Math.random() * 0.04, 'bandpass', 1400 + Math.random() * 2800, 1.2, 0.05 + Math.random() * 0.09);
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (!this.muted) {
+      this.crackleClock -= dt;
+      while (this.crackleClock <= 0) {
+        this.crackleClock += 0.05 + Math.random() * 0.22;
+        this.burst(0.015 + Math.random() * 0.04, 'bandpass', 1400 + Math.random() * 2800, 1.2, 0.05 + Math.random() * 0.09, 0, undefined, true);
+      }
+    }
+    const now = this.ctx.currentTime;
+    if (this.musicNext < now - 0.6) this.musicNext = now + 0.08;
+    while (this.musicNext < now + 0.35) {
+      const step = this.musicStep % 16;
+      const at = this.musicNext;
+      const freq = MUSIC_MELODY[step];
+      if (freq) {
+        this.musicTone(freq, 0.6, 'triangle', 0.045, at);
+        this.musicTone(freq * 2, 0.34, 'sine', 0.012, at);
+      }
+      if (step % 4 === 0) this.musicTone(MUSIC_BASS[(step / 4) % MUSIC_BASS.length], 1.25, 'triangle', 0.034, at);
+      if (step % 8 === 2) this.musicTone(2093, 0.24, 'sine', 0.011, at);
+      this.musicStep += 1;
+      this.musicNext += 0.48;
     }
   }
 

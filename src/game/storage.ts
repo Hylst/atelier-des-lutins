@@ -10,6 +10,8 @@ import {
   type Difficulty,
 } from './constants';
 import { isSimSnapshot, type SimSnapshot } from './sim';
+import { QUALITY_ORDER } from './quality';
+import type { Quality } from './quality';
 
 export const STORAGE_KEY = 'atelier-des-lutins-v1';
 export const SAVE_VERSION = 1;
@@ -30,6 +32,9 @@ export interface SaveData {
   version: 1;
   difficulty: Difficulty;
   muted: boolean;
+  music: number;
+  sfx: number;
+  quality: Quality;
   /** Plus haute nuit débloquée (1 à NIGHTS.length). */
   unlocked: number;
   completed: number[];
@@ -80,6 +85,9 @@ export function defaultSave(): SaveData {
     version: SAVE_VERSION,
     difficulty: DEFAULT_DIFFICULTY,
     muted: false,
+    music: 0.7,
+    sfx: 0.85,
+    quality: 'auto',
     unlocked: 1,
     completed: [],
     best: {},
@@ -112,6 +120,11 @@ export function normalizeSave(raw: unknown): SaveData {
       ? (src.difficulty as Difficulty)
       : DEFAULT_DIFFICULTY;
   const muted = src.muted === true;
+  const unit = (value: unknown, fallback: number) =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
+  const music = unit(src.music, 0.7);
+  const sfx = unit(src.sfx, 0.85);
+  const quality: Quality = QUALITY_ORDER.includes(src.quality as Quality) ? (src.quality as Quality) : 'auto';
   const completedSet = new Set<number>();
   if (Array.isArray(src.completed)) {
     for (const value of src.completed) {
@@ -132,7 +145,7 @@ export function normalizeSave(raw: unknown): SaveData {
   }
   let inProgress: SimSnapshot | null = null;
   if (isSimSnapshot(src.inProgress) && src.inProgress.night <= unlocked) inProgress = src.inProgress;
-  return { version: SAVE_VERSION, difficulty, muted, unlocked, completed, best, inProgress };
+  return { version: SAVE_VERSION, difficulty, muted, music, sfx, quality, unlocked, completed, best, inProgress };
 }
 
 function defaultStorage(): StorageLike | undefined {

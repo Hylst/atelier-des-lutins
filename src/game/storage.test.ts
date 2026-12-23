@@ -41,6 +41,9 @@ describe("sauvegarde de L'Atelier des Lutins", () => {
     expect(save.version).toBe(1);
     expect(save.difficulty).toBe("lutin");
     expect(save.muted).toBe(false);
+    expect(save.music).toBe(0.7);
+    expect(save.sfx).toBe(0.85);
+    expect(save.quality).toBe("auto");
     expect(save.unlocked).toBe(1);
     expect(save.completed).toEqual([]);
     expect(save.best).toEqual({});
@@ -66,6 +69,9 @@ describe("sauvegarde de L'Atelier des Lutins", () => {
     });
     expect(save.difficulty).toBe("lutin");
     expect(save.muted).toBe(false);
+    expect(save.music).toBe(0.7);
+    expect(save.sfx).toBe(0.85);
+    expect(save.quality).toBe("auto");
     expect(save.unlocked).toBe(2);
     expect(save.completed).toEqual([1]);
     expect(Object.keys(save.best)).toEqual([bestKey("lutin", 1)]);
@@ -80,6 +86,13 @@ describe("sauvegarde de L'Atelier des Lutins", () => {
     expect(setDifficulty(base, "triche" as never).difficulty).toBe("lutin");
     expect(setMuted(base, true).muted).toBe(true);
     expect(setMuted(setMuted(base, true), false).muted).toBe(false);
+  });
+
+  it("normalise les volumes separes et la qualite graphique", () => {
+    const clamped = normalizeSave({ music: 2, sfx: -1, quality: "ultra" });
+    expect([clamped.music, clamped.sfx, clamped.quality]).toEqual([1, 0, "auto"]);
+    const kept = normalizeSave({ music: 0.3, sfx: 0.5, quality: "low" });
+    expect([kept.music, kept.sfx, kept.quality]).toEqual([0.3, 0.5, "low"]);
   });
 
   it("lit et ecrit dans le stockage local, tolerant au JSON abime", () => {

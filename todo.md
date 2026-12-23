@@ -7,8 +7,8 @@
 - Adaptation tactile : dock en grille, panneaux compacts, pincement, déplacement du décor et placement au doigt.
 - 9 tests Vitest et 4 tests E2E Playwright avec axe-core.
 - Version 1.2.0 : campagne de trois nuits, difficultés Apprenti, Lutin et Grand Faiseur, sauvegarde versionnée `atelier-des-lutins-v1` avec reprise exacte de la nuit en cours, pannes couvertes en E2E (bourrage et surchauffe réparée aux clics), 22 tests Vitest et 7 E2E Playwright.
+- Version 1.3.0 : volumes Musique et Effets séparés persistés, mélodie d'hiver et grelots sur le bus Musique, qualité graphique Auto/Basse/Haute persistée, panneau Réglages nommé au menu et depuis l'aide, 28 tests Vitest et 8 E2E Playwright.
 
 ## Reste éventuel
 
 - Vérification sur appareil tactile réel, hors navigateur simulé.
-- Volumes Musique et Effets séparés persistés, qualité graphique Auto/Basse/Haute et audio enrichi (vague 4).

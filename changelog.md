@@ -1,3 +1,10 @@
+# Version 1.3.0 (23/12/2026)
+
+- Volumes Musique et Effets séparés et persistés dans `atelier-des-lutins-v1`, sourdine conservée ; bus Musique (ambiance, mélodie) et Effets dédiés.
+- Audio enrichi : mélodie d'hiver à la boîte à musique et grelots lointains planifiés sur le bus Musique en plus de l'ambiance mécanique et du feu.
+- Qualité graphique Auto, Basse ou Haute persistée et appliquée aussitôt (pixel ratio plafonné, ombres) ; Auto choisit Basse en économie de données ou sur appareil modeste.
+- Panneau Réglages nommé au menu et depuis l'aide en jeu, curseurs et boutons de 44 px, boutons qualité `aria-pressed`, fermable avec Échap ; 28 tests Vitest et 8 parcours Playwright avec axe-core.
+
 # Version 1.2.0 (23/12/2026)
 
 - Campagne de Noël en trois nuits : La Veille (30 cadeaux, 12:00), Le Réveillon (36 cadeaux, 12:00) et Le Grand Départ (42 cadeaux, 11:00), avec déblocage séquentiel, étoiles et records.

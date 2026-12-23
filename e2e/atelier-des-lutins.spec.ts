@@ -79,6 +79,84 @@ test("accueil, credits et accessibilite", async ({ page }) => {
   expect(tracked.external).toEqual([]);
 });
 
+test("reglages : volumes separes, qualite graphique et persistance", async ({ page }) => {
+  test.slow();
+  const tracked = trackErrors(page);
+  await page.goto("./?debug=1");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Commencer la nuit" })).toBeVisible();
+  await page.locator(".st-settings-open").first().click();
+  const dialog = page.getByRole("dialog", { name: "Réglages" });
+  await expect(dialog).toBeVisible();
+  await expectAxeClean(page, "reglages 1440 x 900");
+  const setRange = async (selector: string, value: number) => {
+    await page.locator(selector).evaluate((el, v) => {
+      const input = el as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, String(v));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, value);
+  };
+  await setRange("#st-music-volume", 30);
+  await setRange("#st-sfx-volume", 50);
+  await page.locator('.st-qbtn[data-quality="low"]').click();
+  await expect(page.locator('.st-qbtn[data-quality="low"]')).toHaveAttribute("aria-pressed", "true");
+  const low = await page.evaluate(() => {
+    const api = (window as unknown as { __game: Record<string, any> }).__game;
+    const save = JSON.parse(localStorage.getItem("atelier-des-lutins-v1") || "{}");
+    return {
+      music: Number(api.audio.musicVolume),
+      sfx: Number(api.audio.sfxVolume),
+      shadows: Boolean(api.renderer.shadowMap.enabled),
+      quality: String(api.quality.id),
+      saveQuality: save.quality,
+      saveMusic: Number(save.music),
+      saveSfx: Number(save.sfx),
+    };
+  });
+  expect(low.music).toBeCloseTo(0.3, 5);
+  expect(low.sfx).toBeCloseTo(0.5, 5);
+  expect(low.shadows).toBe(false);
+  expect(low.quality).toBe("low");
+  expect(low.saveQuality).toBe("low");
+  expect(low.saveMusic).toBeCloseTo(0.3, 5);
+  expect(low.saveSfx).toBeCloseTo(0.5, 5);
+  await page.locator('.st-qbtn[data-quality="high"]').click();
+  await expect
+    .poll(async () =>
+      page.evaluate(() => Boolean((window as unknown as { __game: { renderer: { shadowMap: { enabled: boolean } } } }).__game.renderer.shadowMap.enabled)),
+    )
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await page.reload();
+  await page.locator(".st-settings-open").first().click();
+  await expect(page.locator("#st-music-volume")).toHaveValue("30");
+  await expect(page.locator("#st-sfx-volume")).toHaveValue("50");
+  await expect(page.locator('.st-qbtn[data-quality="high"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#st-settings-close").click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Commencer la nuit" }).click();
+  await expect.poll(async () => (await simState(page)).status).toBe("playing");
+  const restored = await page.evaluate(() => {
+    const api = (window as unknown as { __game: Record<string, any> }).__game;
+    return {
+      music: Number(api.audio.musicVolume),
+      sfx: Number(api.audio.sfxVolume),
+      shadows: Boolean(api.renderer.shadowMap.enabled),
+      quality: String(api.quality.id),
+    };
+  });
+  expect(restored.music).toBeCloseTo(0.3, 5);
+  expect(restored.sfx).toBeCloseTo(0.5, 5);
+  expect(restored.shadows).toBe(true);
+  expect(restored.quality).toBe("high");
+  expect(tracked.errors).toEqual([]);
+  expect(tracked.external).toEqual([]);
+});
+
 test("partie, construction, commande, aide, pause et fin", async ({ page }) => {
   test.slow();
   const tracked = trackErrors(page);
@@ -147,6 +225,19 @@ test("partie, construction, commande, aide, pause et fin", async ({ page }) => {
   await expect(page.getByText("Commandes & astuces")).toHaveCount(0);
 
   await expectAxeClean(page, "partie 1440 x 900");
+
+  // On demonte l'emballeuse pour que la chaine ne gagne pas avant l'aube :
+  // la fin attendue ici est l'expiration du temps, pas la hotte pleine.
+  await page.getByRole("button", { name: /Démolir/ }).click();
+  await page.mouse.click(cell95.x, cell95.y);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const b = (window as unknown as { __game: { debug: { sim: { cell: (x: number, z: number) => { kind: string } | null } } } }).__game.debug.sim.cell(9, 5);
+        return b?.kind ?? "none";
+      }),
+    )
+    .toBe("none");
 
   // La nuit se termine par la vraie horloge de simulation, pas par un raccourci.
   const left = await page.evaluate(() => {
@@ -293,6 +384,18 @@ test("mobile 320 x 568 : accueil et partie sans debordement", async ({ browser }
     cw: document.documentElement.clientWidth,
   }));
   expect(overflowIntro.sw).toBeLessThanOrEqual(overflowIntro.cw + 1);
+  const settingsButton = await page.locator(".st-settings-open").first().boundingBox();
+  expect(settingsButton).not.toBeNull();
+  expect(settingsButton!.height).toBeGreaterThanOrEqual(44);
+  await page.locator(".st-settings-open").first().tap();
+  const dialog = page.getByRole("dialog", { name: "Réglages" });
+  await expect(dialog).toBeVisible();
+  const dialogBox = await dialog.boundingBox();
+  expect(dialogBox).not.toBeNull();
+  expect(dialogBox!.x).toBeGreaterThanOrEqual(0);
+  expect(dialogBox!.x + dialogBox!.width).toBeLessThanOrEqual(321);
+  await page.locator("#st-settings-close").tap();
+  await expect(dialog).toBeHidden();
   await page.getByRole("button", { name: "Commencer la nuit" }).tap();
   await expect(page.locator(".st-intro")).toHaveCount(0);
   const overflowGame = await page.evaluate(() => ({

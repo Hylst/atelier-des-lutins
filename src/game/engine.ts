@@ -32,6 +32,8 @@ import {
 } from './constants';
 import { createEnvironment, type Environment } from './environment';
 import { Particles, Popups } from './fx';
+import { QUALITY_ORDER, resolveQuality } from './quality';
+import type { Quality, QualityPreset } from './quality';
 import { Simulation, type Building, type GameStatus, type Item, type OrderSpec, type SimEvent, type SorterConfig } from './sim';
 import {
   bestKey,
@@ -74,6 +76,9 @@ export interface UIState {
   speed: number;
   paused: boolean;
   muted: boolean;
+  music: number;
+  sfx: number;
+  quality: Quality;
   orders: UIOrder[];
   tool: ToolId;
   spawnerVariant: Mat;
@@ -224,12 +229,14 @@ export class Game {
   private resultState: { won: boolean; stars: number } | null = null;
   private resultRecorded = true;
   private saveClock = 0;
+  quality: QualityPreset = resolveQuality('auto');
+  private uiModalOpen = false;
 
   constructor(private container: HTMLElement, popupLayer: HTMLElement) {
     container.dataset.reducedMotion = this.reducedMotion ? 'true' : 'false';
     this.save = readSave();
     this.menuNight = Math.min(NIGHTS.length, Math.max(1, this.save.inProgress?.night ?? this.save.unlocked));
-    this.audio.setMuted(this.save.muted);
+    this.audio.setVolumes(this.save.music, this.save.sfx, this.save.muted);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(dpr);
@@ -294,6 +301,7 @@ export class Game {
     this.ro = new ResizeObserver(() => this.onResize());
     this.ro.observe(container);
     this.onResize();
+    this.applyQuality(this.save.quality);
 
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
@@ -873,6 +881,7 @@ export class Game {
   };
 
   private onKeyDown = (e: KeyboardEvent) => {
+    if (this.uiModalOpen) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
     this.audio.unlock();
@@ -957,6 +966,47 @@ export class Game {
     const muted = this.audio.toggleMute();
     this.save = writeSave(setMuted(this.save, muted));
     this.emit();
+  }
+
+  setUiModal(open: boolean) {
+    this.uiModalOpen = open;
+    if (open) this.keys.clear();
+  }
+
+  setMusicVolume(value: number) {
+    const music = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : this.save.music;
+    this.save = writeSave({ ...this.save, music });
+    this.audio.setVolumes(this.save.music, this.save.sfx, this.save.muted);
+    this.emit();
+  }
+
+  setSfxVolume(value: number) {
+    const sfx = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : this.save.sfx;
+    this.save = writeSave({ ...this.save, sfx });
+    this.audio.setVolumes(this.save.music, this.save.sfx, this.save.muted);
+    this.emit();
+  }
+
+  setQuality(quality: Quality) {
+    if (!QUALITY_ORDER.includes(quality)) return;
+    this.save = writeSave({ ...this.save, quality });
+    this.applyQuality(quality);
+    this.audio.click();
+    this.emit();
+  }
+
+  private applyQuality(choice: Quality) {
+    const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+    const preset = resolveQuality(choice, {
+      hardwareConcurrency: nav.hardwareConcurrency,
+      deviceMemory: nav.deviceMemory,
+      saveData: nav.connection?.saveData,
+    });
+    this.quality = preset;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap));
+    this.renderer.shadowMap.enabled = preset.shadows;
+    this.renderer.shadowMap.needsUpdate = true;
+    if (this.w) this.onResize();
   }
 
   closePanel() {
@@ -1433,6 +1483,9 @@ export class Game {
       speed: this.speedMul,
       paused: this.paused,
       muted: this.audio.muted,
+      music: this.save.music,
+      sfx: this.save.sfx,
+      quality: this.save.quality,
       orders: sim.orders.map((o) => ({ id: o.id, spec: o.spec, time: o.time, duration: o.duration, reward: o.reward })),
       tool: this.tool,
       spawnerVariant: this.spawnerVariant,

@@ -705,3 +705,51 @@ button {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ------------------------------------------------------------ reglages */
+.st-settings-open { min-height: 44px; }
+.st-settings-modal .st-setting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #4a2e17;
+}
+.st-settings-modal .st-setting-label {
+  min-width: 64px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+.st-settings-modal .st-setting input[type="range"] {
+  flex: 1;
+  min-height: 44px;
+  accent-color: #d9482f;
+  pointer-events: auto;
+}
+.st-settings-modal .st-setting output {
+  min-width: 46px;
+  text-align: right;
+  font-weight: 900;
+  color: #8a5f2c;
+  font-variant-numeric: tabular-nums;
+}
+.st-settings-modal .st-setting-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.st-settings-modal .st-qbtn {
+  min-height: 44px;
+  min-width: 68px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 900;
+}
+@media (max-width: 520px) {
+  .st-settings-modal { padding: 14px; }
+}
