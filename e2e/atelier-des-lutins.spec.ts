@@ -394,6 +394,28 @@ test("mobile 320 x 568 : accueil et partie sans debordement", async ({ browser }
   expect(dialogBox).not.toBeNull();
   expect(dialogBox!.x).toBeGreaterThanOrEqual(0);
   expect(dialogBox!.x + dialogBox!.width).toBeLessThanOrEqual(321);
+  const panelSizes = await page.evaluate(() => {
+    const rect = (sel: string) => {
+      const r = document.querySelector(sel)!.getBoundingClientRect();
+      return { w: r.width, h: r.height };
+    };
+    return {
+      q: [...document.querySelectorAll(".st-qbtn")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { w: r.width, h: r.height };
+      }),
+      slider: rect("#st-music-volume"),
+      close: rect("#st-settings-close"),
+    };
+  });
+  expect(panelSizes.q).toHaveLength(3);
+  for (const q of panelSizes.q) {
+    expect(q.w).toBeGreaterThanOrEqual(44);
+    expect(q.h).toBeGreaterThanOrEqual(44);
+  }
+  expect(panelSizes.slider.h).toBeGreaterThanOrEqual(44);
+  expect(panelSizes.close.w).toBeGreaterThanOrEqual(44);
+  expect(panelSizes.close.h).toBeGreaterThanOrEqual(44);
   await page.locator("#st-settings-close").tap();
   await expect(dialog).toBeHidden();
   await page.getByRole("button", { name: "Commencer la nuit" }).tap();

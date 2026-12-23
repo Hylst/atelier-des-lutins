@@ -709,6 +709,7 @@ button {
 /* ------------------------------------------------------------ reglages */
 .st-settings-open { min-height: 44px; }
 .st-settings-modal .st-x { width: 44px; height: 44px; }
+.st-settings-modal.st-pop-in { animation-name: st-introin; }
 .st-settings-modal .st-setting {
   display: flex;
   align-items: center;
