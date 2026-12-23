@@ -88,6 +88,74 @@ export const MAT_VARIANTS: Mat[] = ['wood', 'fabric', 'tech'];
 export const PAINT_VARIANTS: PaintColor[] = ['red', 'blue', 'green'];
 
 // ---------------------------------------------------------------------------
+// Campagne de Noël : trois nuits, trois difficultés
+// ---------------------------------------------------------------------------
+export type Difficulty = 'apprenti' | 'lutin' | 'grand-faiseur';
+export const DIFFICULTY_ORDER: Difficulty[] = ['apprenti', 'lutin', 'grand-faiseur'];
+export const DEFAULT_DIFFICULTY: Difficulty = 'lutin';
+
+export interface DifficultyConfig {
+  id: Difficulty;
+  name: string;
+  desc: string;
+  goldDelta: number;
+  orderTimeMul: number;
+  overheatMul: number;
+  expirePenalty: number;
+}
+
+export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
+  apprenti: {
+    id: 'apprenti',
+    name: 'Apprenti',
+    desc: 'Caisse renforcée, commandes plus longues et surchauffes plus rares.',
+    goldDelta: 80,
+    orderTimeMul: 1.15,
+    overheatMul: 1.3,
+    expirePenalty: 10,
+  },
+  lutin: {
+    id: 'lutin',
+    name: 'Lutin',
+    desc: 'L’équilibre de référence de l’atelier.',
+    goldDelta: 0,
+    orderTimeMul: 1,
+    overheatMul: 1,
+    expirePenalty: 15,
+  },
+  'grand-faiseur': {
+    id: 'grand-faiseur',
+    name: 'Grand Faiseur',
+    desc: 'Caisse serrée, commandes plus courtes et surchauffes plus fréquentes.',
+    goldDelta: -70,
+    orderTimeMul: 0.86,
+    overheatMul: 0.78,
+    expirePenalty: 20,
+  },
+};
+
+export interface NightConfig {
+  id: number;
+  name: string;
+  subtitle: string;
+  giftTarget: number;
+  nightLength: number;
+  startGold: number;
+}
+
+export const NIGHTS: NightConfig[] = [
+  { id: 1, name: 'La Veille', subtitle: 'Le premier courrier de Noël', giftTarget: 30, nightLength: 720, startGold: 450 },
+  { id: 2, name: 'Le Réveillon', subtitle: 'Les lettres s’accumulent sous la porte', giftTarget: 36, nightLength: 720, startGold: 450 },
+  { id: 3, name: 'Le Grand Départ', subtitle: 'Tout le Pôle Nord compte sur vous', giftTarget: 42, nightLength: 660, startGold: 420 },
+];
+
+export const MAX_NIGHT = NIGHTS.length;
+
+export function getNight(id: number): NightConfig {
+  return NIGHTS.find((night) => night.id === id) ?? NIGHTS[0];
+}
+
+// ---------------------------------------------------------------------------
 // Réglages de simulation (en secondes de jeu)
 // ---------------------------------------------------------------------------
 export const TUNE = {
@@ -149,14 +217,25 @@ export function fmtClock(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
-/** PRNG déterministe (mulberry32) */
-export function makeRng(seed: number) {
+export interface Rng {
+  (): number;
+  getState(): number;
+  setState(state: number): void;
+}
+
+/** PRNG déterministe (mulberry32), état sérialisable pour la reprise de nuit */
+export function makeRng(seed: number): Rng {
   let a = seed >>> 0;
-  return () => {
+  const rng = (() => {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }) as Rng;
+  rng.getState = () => a;
+  rng.setState = (state: number) => {
+    a = state >>> 0;
   };
+  return rng;
 }

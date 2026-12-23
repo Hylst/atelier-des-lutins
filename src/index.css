@@ -490,6 +490,129 @@ button {
   transform: translateX(-50%);
 }
 
+/* ------------------------------------------------------------ campagne */
+.st-campaign {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.st-night {
+  min-height: 66px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 6px;
+  border-radius: 12px;
+  border: 2px solid #b98b4f;
+  background: rgba(255, 255, 255, 0.4);
+  color: var(--st-ink);
+  font-weight: 900;
+  box-shadow: 0 2px 0 rgba(138, 95, 44, 0.4);
+  transition: transform 0.08s, filter 0.15s;
+}
+.st-night:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+.st-night:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.st-night-on {
+  border-color: #a8402c;
+  background: linear-gradient(180deg, #fff6d8, #ffe4a0);
+  box-shadow: 0 0 0 2px rgba(168, 64, 44, 0.25), 0 3px 0 #b98b4f;
+}
+.st-night-no {
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #a8402c;
+}
+.st-night-name {
+  font-size: 13.5px;
+  line-height: 1.05;
+}
+.st-night-meta {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #6f4a24;
+}
+.st-night-stars {
+  font-size: 11px;
+  line-height: 1;
+  color: #b8860b;
+  letter-spacing: 1px;
+}
+.st-diff {
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.06);
+  padding: 8px 10px;
+}
+.st-diff-title {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8a5f2c;
+}
+.st-diff-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.st-diff-btn {
+  min-height: 44px;
+  min-width: 92px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 2px solid #b98b4f;
+  background: rgba(255, 255, 255, 0.45);
+  color: #4a2e17;
+  font-size: 12.5px;
+  font-weight: 900;
+  box-shadow: 0 2px 0 rgba(138, 95, 44, 0.4);
+}
+.st-diff-btn:hover {
+  filter: brightness(1.04);
+}
+.st-diff-btn[aria-pressed="true"],
+.st-diff-on {
+  background: linear-gradient(180deg, #ffe08a, #f0b232);
+  border-color: #8a5a00;
+  color: #3d2400;
+  box-shadow: 0 3px 0 #8a5a00;
+}
+.st-diff-desc {
+  margin: 6px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #6f4a24;
+}
+.st-textbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: none;
+  background: none;
+  color: #8a5f2c;
+  font-size: 13px;
+  font-weight: 900;
+  text-decoration: underline;
+}
+.st-textbtn:hover {
+  color: #a8402c;
+}
+
 @media (max-width: 1100px) {
   .st-title { font-size: 40px; }
 }
@@ -553,6 +676,9 @@ button {
   .st-control-key { display: none !important; }
   .st-intro, .st-end { padding: 8px; }
   .st-intro .st-parchment, .st-end .st-parchment { padding: 14px; }
+  .st-campaign { grid-template-columns: 1fr; gap: 6px; }
+  .st-night { min-height: 48px; padding: 5px 8px; }
+  .st-diff-btn { min-width: 0; flex: 1 1 84px; padding: 6px 8px; }
   .st-end .st-title { font-size: 24px !important; line-height: 1.15; }
   .st-orders .st-card { width: 82px; }
   .st-dockwrap > .st-wood { grid-template-columns: 46px repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; }

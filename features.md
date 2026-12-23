@@ -4,7 +4,10 @@
 - **Trieurs intelligents** : alternance gauche/droite, trois sorties ou filtre par couleur, matière, jouet, emballage ou état.
 - **Commandes** : lettres d'enfants avec jouet, couleur et emballage, récompense en or, pénalité en cas d'expiration.
 - **Événements** : surchauffes et réparations, bourrages d'emballeuse, courant d'air glacial, Frénésie de Noël après trois commandes réussies.
-- **Progression** : trente cadeaux à livrer en douze minutes, vitesse 1x, 2x ou 3x, pause et construction pendant la pause.
+- **Campagne de Noël** : trois nuits (La Veille, Le Réveillon, Le Grand Départ) à 30, 36 puis 42 cadeaux, déblocage séquentiel, étoiles et records par nuit.
+- **Difficultés** : Apprenti, Lutin et Grand Faiseur au menu (boutons de 44 px, `aria-pressed`), caisse de départ, durée des commandes, fréquence des surchauffes et pénalité d'expiration ajustées.
+- **Sauvegarde versionnée** : clé `atelier-des-lutins-v1` avec difficulté, sourdine, nuits terminées, records par difficulté et instantané complet de la nuit en cours ; reprise exacte (or, temps, constructions, objets, commandes, générateur) depuis le menu ; stockage abîmé toléré.
+- **Progression** : 30 à 42 cadeaux selon la nuit, vitesse 1x, 2x ou 3x, pause et construction pendant la pause.
 - **Décor 3D procédural** : atelier en rondins, quai du traîneau, rennes, neige, guirlandes et particules.
 - **Audio Web Audio** : ambiance, cloches, machines, catapulte, livraisons et fanfare de décollage.
 - **Tactile** : dock en grille de 44 px minimum, panneaux compacts, pincement pour zoomer, glissement du décor pour déplacer la caméra, vérifiés par E2E et `check-touch`.

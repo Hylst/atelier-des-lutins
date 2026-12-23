@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   COSTS,
+  DIFFICULTIES,
+  DIFFICULTY_ORDER,
   DIR_ARROWS,
   DIR_NAMES,
   GRID_H,
   GRID_W,
+  NIGHTS,
   TUNE,
   fmtClock,
   leftOf,
@@ -12,7 +15,7 @@ import {
   rightOf,
   rotCW,
 } from "./constants";
-import { Simulation, armAngle, itemMatches, relDir } from "./sim";
+import { Simulation, armAngle, isSimSnapshot, itemMatches, relDir } from "./sim";
 
 function playable(seed = 1225): Simulation {
   return new Simulation(seed);
@@ -126,5 +129,90 @@ describe("Simulation", () => {
     sim.step();
     expect(sim.status).toBe("lost");
     expect(sim.timeLeft).toBe(0);
+  });
+
+  it("configure les trois nuits et les trois difficultes", () => {
+    expect(NIGHTS).toHaveLength(3);
+    expect(NIGHTS[0].giftTarget).toBe(30);
+    expect(NIGHTS[1].giftTarget).toBe(36);
+    expect(NIGHTS[2].giftTarget).toBe(42);
+    expect(NIGHTS[2].nightLength).toBeLessThan(NIGHTS[0].nightLength);
+    expect(DIFFICULTY_ORDER).toEqual(["apprenti", "lutin", "grand-faiseur"]);
+    expect(DIFFICULTIES.lutin.goldDelta).toBe(0);
+    expect(DIFFICULTIES.apprenti.goldDelta).toBeGreaterThan(0);
+    expect(DIFFICULTIES["grand-faiseur"].goldDelta).toBeLessThan(0);
+
+    const night2 = new Simulation(1225, { night: 2 });
+    expect(night2.night).toBe(2);
+    expect(night2.giftTarget).toBe(36);
+    expect(night2.gold).toBe(450);
+    const night3 = new Simulation(1225, { night: 3 });
+    expect(night3.timeLeft).toBe(660);
+    expect(night3.gold).toBe(420);
+
+    const easy = new Simulation(1225, { difficulty: "apprenti" });
+    const hard = new Simulation(1225, { difficulty: "grand-faiseur" });
+    expect(easy.gold).toBe(530);
+    expect(hard.gold).toBe(380);
+    expect(easy.orders[0].duration).toBeGreaterThan(playable().orders[0].duration);
+    expect(hard.orders[0].duration).toBeLessThan(playable().orders[0].duration);
+    expect(easy.overheatEvery).toBeGreaterThan(playable().overheatEvery);
+    expect(hard.overheatEvery).toBeLessThan(playable().overheatEvery);
+    expect(hard.expirePenalty).toBeGreaterThan(playable().expirePenalty);
+  });
+
+  it("passe en decollage quand la hotte atteint l'objectif de la nuit", () => {
+    const sim = playable();
+    sim.gifts = sim.giftTarget - 1;
+    expect(sim.place("painter", "red", 8, 5, 1).ok).toBe(true);
+    expect(sim.place("wrapper", "", 9, 5, 1).ok).toBe(true);
+    for (let i = 0; i < 2000 && sim.status === "playing"; i++) sim.step();
+    expect(sim.status).toBe("takeoff");
+    expect(sim.gifts).toBe(sim.giftTarget);
+  });
+
+  it("serialise et restaure une nuit en cours de facon deterministe", () => {
+    const original = new Simulation(7, { night: 2, difficulty: "apprenti" });
+    expect(original.place("painter", "red", 8, 5, 1).ok).toBe(true);
+    expect(original.place("wrapper", "", 9, 5, 1).ok).toBe(true);
+    expect(original.place("conveyor", "", 4, 2, 1).ok).toBe(true);
+    for (let i = 0; i < 150; i++) original.step();
+    const snap = original.serialize();
+    expect(isSimSnapshot(snap)).toBe(true);
+    const parsed = JSON.parse(JSON.stringify(snap));
+    const restored = Simulation.restore(parsed);
+    expect(restored).not.toBeNull();
+    expect(restored!.night).toBe(2);
+    expect(restored!.difficulty).toBe("apprenti");
+    expect(restored!.gold).toBe(original.gold);
+    expect(restored!.gifts).toBe(original.gifts);
+    expect(restored!.timeLeft).toBeCloseTo(original.timeLeft, 6);
+    expect([...restored!.buildings.keys()].sort()).toEqual([...original.buildings.keys()].sort());
+    expect(restored!.items.size).toBe(original.items.size);
+    expect(restored!.orders.map((o) => o.spec)).toEqual(original.orders.map((o) => o.spec));
+    expect(restored!.events.some((e) => e.t === "built")).toBe(true);
+    expect(restored!.events.some((e) => e.t === "itemNew")).toBe(true);
+
+    for (let i = 0; i < 120; i++) {
+      original.step();
+      restored!.step();
+    }
+    expect(restored!.gold).toBe(original.gold);
+    expect(restored!.gifts).toBe(original.gifts);
+    expect(restored!.wrong).toBe(original.wrong);
+    expect(restored!.timeLeft).toBeCloseTo(original.timeLeft, 6);
+    expect(restored!.orders.map((o) => o.spec)).toEqual(original.orders.map((o) => o.spec));
+    expect(restored!.buildings.size).toBe(original.buildings.size);
+    expect(restored!.items.size).toBe(original.items.size);
+  });
+
+  it("refuse un instantane corrompu sans lever d'exception", () => {
+    for (const junk of [null, undefined, "x", {}, { version: 1 }, { ...playable().serialize(), version: 2 }]) {
+      expect(isSimSnapshot(junk)).toBe(false);
+      expect(Simulation.restore(junk)).toBeNull();
+    }
+    const snap = playable().serialize();
+    expect(Simulation.restore({ ...snap, buildings: [{ kind: "conveyor" }] })).toBeNull();
+    expect(Simulation.restore({ ...snap, orders: [{ id: 1, spec: { type: "raw", color: "none", wrapped: false }, time: 1, duration: 1, reward: 1 }] })).toBeNull();
   });
 });

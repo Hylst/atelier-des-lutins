@@ -321,3 +321,275 @@ test("mouvement reduit : attribut pose, aucune erreur", async ({ page }) => {
   expect(tracked.errors).toEqual([]);
   expect(tracked.external).toEqual([]);
 });
+
+test("campagne, difficulte, reprise de la nuit et nuit suivante", async ({ page }) => {
+  test.slow();
+  const tracked = trackErrors(page);
+  await page.goto("./?debug=1");
+  await expect(page.locator(".st-night")).toHaveCount(3);
+  await expect(page.locator(".st-night").nth(1)).toBeDisabled();
+  await expect(page.locator(".st-diff-btn")).toHaveCount(3);
+  await page.getByRole("button", { name: "Apprenti", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Apprenti", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const raw = localStorage.getItem("atelier-des-lutins-v1");
+        return raw ? JSON.parse(raw).difficulty : null;
+      }),
+    )
+    .toBe("apprenti");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Apprenti", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expectAxeClean(page, "menu campagne 1440 x 900");
+
+  await page.getByRole("button", { name: "Commencer la nuit" }).click();
+  await expect(page.locator(".st-intro")).toHaveCount(0);
+  await expect.poll(async () => (await simState(page)).status).toBe("playing");
+  const started = await page.evaluate(() => {
+    const sim = (window as unknown as { __game: { debug: { sim: { night: number; giftTarget: number; difficulty: string; gold: number } } } }).__game.debug.sim;
+    return { night: sim.night, target: sim.giftTarget, difficulty: sim.difficulty, gold: sim.gold };
+  });
+  expect(started).toEqual({ night: 1, target: 30, difficulty: "apprenti", gold: 530 });
+
+  await page.getByRole("button", { name: /Tapis/ }).first().click();
+  const cell11 = await cellAt(page, 1, 1);
+  await page.mouse.click(cell11.x, cell11.y);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const b = (window as unknown as { __game: { debug: { sim: { cell: (x: number, z: number) => { kind: string } | null } } } }).__game.debug.sim.cell(1, 1);
+        return b?.kind ?? "none";
+      }),
+    )
+    .toBe("conveyor");
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const raw = localStorage.getItem("atelier-des-lutins-v1");
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed.inProgress?.buildings) && parsed.inProgress.buildings.some((b: { kind: string; x: number; z: number }) => b.kind === "conveyor" && b.x === 1 && b.z === 1);
+      }),
+    )
+    .toBe(true);
+  const saved = await page.evaluate(() => {
+    const snap = JSON.parse(localStorage.getItem("atelier-des-lutins-v1")!).inProgress;
+    return { gold: snap.gold, timeLeft: snap.timeLeft };
+  });
+  expect(saved.gold).toBe(520);
+
+  await page.reload();
+  const resume = page.getByRole("button", { name: "Reprendre la nuit 1" });
+  await expect(resume).toBeVisible();
+  await expect(page.getByRole("button", { name: "Commencer la nuit" })).toBeVisible();
+  await resume.click();
+  await expect(page.locator(".st-intro")).toHaveCount(0);
+  await expect.poll(async () => (await simState(page)).status).toBe("playing");
+  const restored = await page.evaluate(() => {
+    const sim = (window as unknown as { __game: { debug: { sim: { night: number; difficulty: string; gold: number; timeLeft: number; cell: (x: number, z: number) => { kind: string } | null } } } }).__game.debug.sim;
+    return { night: sim.night, difficulty: sim.difficulty, gold: sim.gold, timeLeft: sim.timeLeft, cell: sim.cell(1, 1)?.kind ?? "none" };
+  });
+  expect(restored.night).toBe(1);
+  expect(restored.difficulty).toBe("apprenti");
+  expect(restored.gold).toBe(saved.gold);
+  expect(restored.cell).toBe("conveyor");
+  expect(restored.timeLeft).toBeLessThanOrEqual(saved.timeLeft + 0.01);
+  expect(restored.timeLeft).toBeGreaterThan(saved.timeLeft - 10);
+
+  // Construire la cabine et l'emballeuse au clic, puis livrer le dernier cadeau via la vraie simulation.
+  await page.getByRole("button", { name: /Cabine/ }).click();
+  const cell85 = await cellAt(page, 8, 5);
+  await page.mouse.click(cell85.x, cell85.y);
+  await page.getByRole("button", { name: /Emballeuse/ }).click();
+  const cell95 = await cellAt(page, 9, 5);
+  await page.mouse.click(cell95.x, cell95.y);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const sim = (window as unknown as { __game: { debug: { sim: { cell: (x: number, z: number) => { kind: string } | null } } } }).__game.debug.sim;
+        return `${sim.cell(8, 5)?.kind ?? "none"}:${sim.cell(9, 5)?.kind ?? "none"}`;
+      }),
+    )
+    .toBe("painter:wrapper");
+  const takeoff = await page.evaluate(() => {
+    const sim = (window as unknown as { __game: { debug: { sim: { gifts: number; giftTarget: number; status: string; step: () => void } } } }).__game.debug.sim;
+    sim.gifts = sim.giftTarget - 1;
+    let steps = 0;
+    while (sim.status === "playing" && steps < 2000) {
+      sim.step();
+      steps += 1;
+    }
+    return { status: sim.status, steps };
+  });
+  expect(takeoff.status).toBe("takeoff");
+  await page.evaluate(() => {
+    (window as unknown as { __game: { setSpeed: (n: number) => void; debug: { game: unknown } } }).__game.setSpeed(3);
+  });
+  await expect(page.locator(".st-end")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".st-end .st-title")).toContainText("Mission accomplie");
+  await expect(page.locator(".st-end")).toContainText("Apprenti");
+  await expectAxeClean(page, "bilan victoire 1440 x 900");
+  const recorded = await page.evaluate(() => {
+    const raw = localStorage.getItem("atelier-des-lutins-v1");
+    if (!raw) return null;
+    const save = JSON.parse(raw);
+    return {
+      completed: save.completed,
+      unlocked: save.unlocked,
+      inProgress: save.inProgress,
+      stars: save.best?.["apprenti:1"]?.stars ?? 0,
+    };
+  });
+  expect(recorded).toMatchObject({ completed: [1], inProgress: null });
+  expect(recorded!.unlocked).toBeGreaterThanOrEqual(2);
+  expect(recorded!.stars).toBeGreaterThanOrEqual(1);
+
+  const next = page.getByRole("button", { name: /Nuit suivante/ });
+  await expect(next).toContainText("Le Réveillon");
+  await next.click();
+  await expect(page.locator(".st-end")).toHaveCount(0);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const sim = (window as unknown as { __game: { debug: { sim: { night: number; giftTarget: number; status: string; difficulty: string } } } }).__game.debug.sim;
+        return { night: sim.night, target: sim.giftTarget, status: sim.status, difficulty: sim.difficulty };
+      }),
+    )
+    .toEqual({ night: 2, target: 36, status: "playing", difficulty: "apprenti" });
+  await expect(page.locator(".st-topright")).toContainText("NUIT 2");
+  expect(tracked.errors).toEqual([]);
+  expect(tracked.external).toEqual([]);
+});
+
+test("pannes : bourrage d'emballeuse et surchauffe reparee aux clics", async ({ page }) => {
+  test.slow();
+  const tracked = trackErrors(page);
+  await page.goto("./?debug=1");
+  await page.getByRole("button", { name: "Commencer la nuit" }).click();
+  await expect(page.locator(".st-intro")).toHaveCount(0);
+  await expect.poll(async () => (await simState(page)).status).toBe("playing");
+
+  // Un jouet non peint arrive dans l'emballeuse posee juste apres l'etabli : bourrage.
+  await page.getByRole("button", { name: /Emballeuse/ }).click();
+  const cell85 = await cellAt(page, 8, 5);
+  await page.mouse.click(cell85.x, cell85.y);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const b = (window as unknown as { __game: { debug: { sim: { cell: (x: number, z: number) => { kind: string } | null } } } }).__game.debug.sim.cell(8, 5);
+        return b?.kind ?? "none";
+      }),
+    )
+    .toBe("wrapper");
+  const jam = await page.evaluate(() => {
+    const sim = (window as unknown as { __game: { debug: { sim: { cell: (x: number, z: number) => { phase: string; item: unknown } | null; step: () => void } } } }).__game.debug.sim;
+    let steps = 0;
+    while (sim.cell(8, 5)?.phase !== "jammed" && steps < 3000) {
+      sim.step();
+      steps += 1;
+    }
+    return { steps, phase: sim.cell(8, 5)?.phase, hasItem: !!sim.cell(8, 5)?.item };
+  });
+  expect(jam.steps).toBeGreaterThan(0);
+  expect(jam.phase).toBe("jammed");
+  expect(jam.hasItem).toBe(true);
+  await expect(page.locator(".st-banner")).toContainText("Bourrage", { timeout: 5000 });
+  const unjam = await page.evaluate(() => {
+    const sim = (window as unknown as {
+      __game: {
+        debug: {
+          sim: {
+            events: { t: string; why?: string }[];
+            step: () => void;
+          };
+        };
+      };
+    }).__game.debug.sim;
+    let steps = 0;
+    while (!sim.events.some((e) => e.t === "unjam") && steps < 200) {
+      sim.step();
+      steps += 1;
+    }
+    return {
+      steps,
+      hasUnjam: sim.events.some((e) => e.t === "unjam"),
+      hasScrap: sim.events.some((e) => e.t === "itemGone" && e.why === "scrap"),
+    };
+  });
+  expect(unjam.steps).toBeGreaterThan(0);
+  expect(unjam.hasUnjam).toBe(true);
+  expect(unjam.hasScrap).toBe(true);
+
+  // On remplace l'emballeuse par cabine + emballeuse, puis on approche le seuil de surchauffe.
+  await page.getByRole("button", { name: /Démolir/ }).click();
+  await page.mouse.click(cell85.x, cell85.y);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const b = (window as unknown as { __game: { debug: { sim: { cell: (x: number, z: number) => { kind: string } | null } } } }).__game.debug.sim.cell(8, 5);
+        return b?.kind ?? "none";
+      }),
+    )
+    .toBe("none");
+  await page.getByRole("button", { name: /Cabine/ }).click();
+  await page.mouse.click(cell85.x, cell85.y);
+  await page.getByRole("button", { name: /Emballeuse/ }).click();
+  const cell95 = await cellAt(page, 9, 5);
+  await page.mouse.click(cell95.x, cell95.y);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const sim = (window as unknown as { __game: { debug: { sim: { cell: (x: number, z: number) => { kind: string } | null } } } }).__game.debug.sim;
+        return `${sim.cell(8, 5)?.kind ?? "none"}:${sim.cell(9, 5)?.kind ?? "none"}`;
+      }),
+    )
+    .toBe("painter:wrapper");
+  const broken = await page.evaluate(() => {
+    const sim = (window as unknown as {
+      __game: {
+        debug: {
+          sim: {
+            overheatEvery: number;
+            opsCount: number;
+            step: () => void;
+            buildings: Map<number, { broken: boolean; x: number; z: number; kind: string }>;
+          };
+        };
+      };
+    }).__game.debug.sim;
+    sim.opsCount = sim.overheatEvery - 1;
+    let steps = 0;
+    while (steps < 3000) {
+      sim.step();
+      steps += 1;
+      for (const b of sim.buildings.values()) {
+        if (b.broken) return { steps, x: b.x, z: b.z, kind: b.kind };
+      }
+    }
+    return null;
+  });
+  expect(broken).not.toBeNull();
+  await expect(page.locator(".st-banner")).toContainText("en panne", { timeout: 5000 });
+  const brokenCell = await cellAt(page, broken!.x, broken!.z);
+  await page.mouse.click(brokenCell.x, brokenCell.y);
+  await expect(page.locator(".st-context")).toContainText("en panne");
+  const repairBtn = page.getByRole("button", { name: /Réparer/ });
+  await expect(repairBtn).toContainText("1 / 3");
+  await repairBtn.click();
+  await repairBtn.click();
+  await expect
+    .poll(async () =>
+      page.evaluate(
+        ({ x, z }) => {
+          const b = (window as unknown as { __game: { debug: { sim: { cell: (x: number, z: number) => { broken: boolean; repairClicks: number } | null } } } }).__game.debug.sim.cell(x, z);
+          return b ? { broken: b.broken, repairClicks: b.repairClicks } : null;
+        },
+        { x: broken!.x, z: broken!.z },
+      ),
+    )
+    .toEqual({ broken: false, repairClicks: 0 });
+  await expect(page.locator(".st-context")).toHaveCount(0);
+  expect(tracked.errors).toEqual([]);
+  expect(tracked.external).toEqual([]);
+});

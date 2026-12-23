@@ -8,18 +8,23 @@ Il fait nuit au Pôle Nord. L'atelier tourne déjà avec un distributeur de bois
 
 ## Comment jouer
 
+- Choisissez une difficulté (Apprenti, Lutin ou Grand Faiseur) puis une nuit de la campagne : La Veille (30 cadeaux en 12:00), Le Réveillon (36 cadeaux en 12:00) ou Le Grand Départ (42 cadeaux en 11:00). Chaque nuit terminée débloque la suivante.
 - Choisissez un bâtiment dans le dock (touches 1 à 8 ou boutons tactiles), puis cliquez ou touchez une case de l'atelier.
+- La difficulté ajuste la caisse de départ, la durée des commandes, la fréquence des surchauffes et la pénalité d'expiration.
 - Le tapis roulant se trace au clic-glisser ou au glissement du doigt. La touche R ou le bouton Orient. pivote de 90 degrés.
 - Le distributeur produit de la matière brute (bois, tissu ou électronique). L'établi la transforme en jouet, la cabine la peint, l'emballeuse la met en boîte et la catapulte l'envoie dans la hotte si elle vise l'est.
 - Un trieur répartit les objets en alternance ou selon un filtre (couleur, matière, jouet, emballage).
 - Les machines surchauffent après un certain nombre d'opérations : cliquez trois fois ou utilisez le bouton Réparer.
 - Trois commandes réussies d'affilée déclenchent la Frénésie de Noël : lutins plus rapides et or majoré.
+- La nuit en cours est sauvegardée automatiquement : au rechargement, « Reprendre la nuit » restaure l'or, le temps, les constructions et les commandes. La sauvegarde versionnée `atelier-des-lutins-v1` conserve aussi la difficulté, la sourdine, les nuits terminées et les records par difficulté.
 - Sur mobile, touchez pour construire, glissez pour tracer un tapis, pincez pour zoomer et glissez le décor pour déplacer la caméra.
 
 ## Contrôles
 
 | Action | Clavier et souris | Tactile |
 | --- | --- | --- |
+| Campagne et difficulté | Menu au clic | Boutons du menu |
+| Reprendre une nuit sauvegardée | Menu : Reprendre la nuit | Bouton du menu |
 | Choisir un bâtiment | 1 à 8 ou dock | Boutons du dock |
 | Placer ou tracer | Clic, clic-glisser | Toucher, glisser |
 | Pivoter | R ou clic droit | Bouton Orient. |
@@ -52,8 +57,10 @@ atelier-des-lutins-game-development/
 │   │   └── icons.tsx
 │   └── game/
 │       ├── engine.ts        # rendu Three.js, caméra, entrées clavier, souris et tactiles
-│       ├── sim.ts           # simulation déterministe, machines, trieurs, commandes
+│       ├── sim.ts           # simulation déterministe, machines, trieurs, commandes, instantané
 │       ├── sim.test.ts      # tests Vitest
+│       ├── storage.ts       # sauvegarde versionnée, campagne, records, reprise
+│       ├── storage.test.ts  # tests Vitest de la sauvegarde
 │       ├── constants.ts
 │       ├── assets.ts
 │       ├── environment.ts

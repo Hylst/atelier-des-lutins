@@ -6,6 +6,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { AssetFactory } from './assets';
 import { AudioEngine } from './audio';
 import {
+  DIFFICULTIES,
+  DIFFICULTY_ORDER,
   DOCK_X,
   DX,
   DZ,
@@ -13,12 +15,16 @@ import {
   GRID_W,
   KIND_LABEL,
   MAT_VARIANTS,
+  NIGHTS,
   PAINT_VARIANTS,
   TICK_DT,
   TUNE,
   clamp,
+  fmtClock,
+  getNight,
   lerp,
   rotCW,
+  type Difficulty,
   type Dir,
   type Kind,
   type Mat,
@@ -27,6 +33,17 @@ import {
 import { createEnvironment, type Environment } from './environment';
 import { Particles, Popups } from './fx';
 import { Simulation, type Building, type GameStatus, type Item, type OrderSpec, type SimEvent, type SorterConfig } from './sim';
+import {
+  bestKey,
+  readSave,
+  recordNightResult,
+  setDifficulty,
+  setMuted,
+  starsFor,
+  withInProgress,
+  writeSave,
+  type SaveData,
+} from './storage';
 import { BuildingView, ConveyorView, createView, type ViewCtx } from './views';
 
 export type ToolId = 'none' | Kind | 'demolish';
@@ -69,6 +86,23 @@ export interface UIState {
   banner: { id: number; text: string; kind: 'info' | 'good' | 'bad' | 'warn' } | null;
   hint: string | null;
   stats: { delivered: number; failed: number; wrong: number; bestCombo: number; ops: number; buildings: number };
+  // Campagne, difficulté et sauvegarde
+  night: number;
+  nightName: string;
+  nightSubtitle: string;
+  nightTarget: number;
+  nightLength: number;
+  difficulty: Difficulty;
+  difficultyName: string;
+  difficultyDesc: string;
+  unlocked: number;
+  completed: number[];
+  menuNight: number;
+  resumeNight: number | null;
+  bestStars: number[];
+  hasNextNight: boolean;
+  campaignComplete: boolean;
+  nightResult: { won: boolean; stars: number } | null;
 }
 
 interface ItemView {
@@ -184,8 +218,18 @@ export class Game {
   private h = 1;
   private ro: ResizeObserver;
 
+  // --- Campagne et sauvegarde
+  private save: SaveData;
+  private menuNight = 1;
+  private resultState: { won: boolean; stars: number } | null = null;
+  private resultRecorded = true;
+  private saveClock = 0;
+
   constructor(private container: HTMLElement, popupLayer: HTMLElement) {
     container.dataset.reducedMotion = this.reducedMotion ? 'true' : 'false';
+    this.save = readSave();
+    this.menuNight = Math.min(NIGHTS.length, Math.max(1, this.save.inProgress?.night ?? this.save.unlocked));
+    this.audio.setMuted(this.save.muted);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(dpr);
@@ -231,7 +275,7 @@ export class Game {
 
     this.ctx = { dt: 0, time: 0, alpha: 0, chill: false, frenzy: false, fx: this.fx, audio: this.audio };
 
-    this.newGame();
+    this.loadSim(this.createSim(this.menuNight), false);
 
     const el = this.renderer.domElement;
     el.addEventListener('pointerdown', this.onPointerDown);
@@ -245,6 +289,8 @@ export class Game {
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('resize', this.onResize);
     window.addEventListener('blur', this.onBlur);
+    window.addEventListener('pagehide', this.onPageHide);
+    document.addEventListener('visibilitychange', this.onVisibility);
     this.ro = new ResizeObserver(() => this.onResize());
     this.ro.observe(container);
     this.onResize();
@@ -254,7 +300,14 @@ export class Game {
   }
 
   // ======================================================== cycle de vie
-  private newGame() {
+  private createSim(night: number): Simulation {
+    return new Simulation((Math.random() * 1e9) | 0, {
+      night: Math.min(NIGHTS.length, Math.max(1, Math.floor(night))),
+      difficulty: this.save.difficulty,
+    });
+  }
+
+  private clearViews() {
     for (const v of this.bviews.values()) {
       this.scene.remove(v.group);
       v.dispose();
@@ -267,7 +320,11 @@ export class Game {
     this.popups.clear();
     this.env.sleigh.reset();
     this.camTarget.set(9.8, 0, 6.4);
-    this.sim = new Simulation((Math.random() * 1e9) | 0);
+  }
+
+  private loadSim(sim: Simulation, started: boolean) {
+    this.clearViews();
+    this.sim = sim;
     this.acc = 0;
     this.selectedId = 0;
     this.tool = 'none';
@@ -282,26 +339,125 @@ export class Game {
     this.pinch = null;
     this.renderer.domElement.style.cursor = 'default';
     this.banner = null;
+    this.resultState = null;
+    this.resultRecorded = true;
+    this.saveClock = 0;
+    this.started = started;
+    this.paused = false;
     this.processEvents();
     this.emit();
   }
 
-  start() {
+  /** Démarre une nouvelle nuit de la campagne, en effaçant la nuit en cours. */
+  startNight(night: number) {
+    const id = Math.min(NIGHTS.length, Math.max(1, Math.floor(night)));
+    if (id > this.save.unlocked) return;
     this.audio.unlock();
-    this.started = true;
-    this.paused = false;
+    this.save = writeSave(withInProgress(this.save, null));
+    this.menuNight = id;
+    this.loadSim(this.createSim(id), true);
+    this.speedMul = 1;
     this.last = performance.now();
-    this.pushBanner('La nuit de Noël commence ! Honorez les commandes', 'info', 4500);
+    this.resultRecorded = false;
+    const cfg = getNight(id);
+    this.pushBanner(`Nuit ${id} · ${cfg.name} : ${cfg.giftTarget} cadeaux avant l’aube !`, 'info', 4500);
+    this.persistProgress();
+    this.emit();
+  }
+
+  start() {
+    this.startNight(this.menuNight);
+  }
+
+  /** Reprend la nuit sauvegardée (état exact : or, temps, constructions, commandes). */
+  resumeNight() {
+    const snapshot = this.save.inProgress;
+    if (!snapshot) return;
+    this.audio.unlock();
+    const sim = Simulation.restore(snapshot);
+    if (!sim) {
+      this.save = writeSave(withInProgress(this.save, null));
+      this.startNight(Math.min(snapshot.night, this.save.unlocked));
+      return;
+    }
+    this.save = writeSave({ ...this.save, difficulty: sim.difficulty, inProgress: null });
+    this.menuNight = sim.night;
+    this.loadSim(sim, true);
+    this.speedMul = 1;
+    this.last = performance.now();
+    this.resultRecorded = false;
+    this.pushBanner(`Nuit ${sim.night} reprise : ${fmtClock(sim.timeLeft)} avant l’aube`, 'info', 3800);
+    this.persistProgress();
     this.emit();
   }
 
   restart() {
-    this.audio.unlock();
-    this.newGame();
-    this.started = true;
-    this.paused = false;
-    this.speedMul = 1;
+    this.startNight(this.sim?.night ?? this.menuNight);
     this.pushBanner('Nouvelle nuit : bonne chance, chef !', 'info', 3500);
+    this.emit();
+  }
+
+  nextNight() {
+    const target = this.sim.night + 1;
+    if (target <= NIGHTS.length && target <= this.save.unlocked) this.startNight(target);
+  }
+
+  returnToMenu() {
+    if (this.started && this.sim.status === 'playing') this.persistProgress();
+    this.menuNight = Math.min(NIGHTS.length, Math.max(1, this.save.inProgress?.night ?? this.save.unlocked));
+    this.speedMul = 1;
+    this.loadSim(this.createSim(this.menuNight), false);
+  }
+
+  selectNight(night: number) {
+    const id = Math.min(NIGHTS.length, Math.max(1, Math.floor(night)));
+    if (id > this.save.unlocked || this.started) return;
+    this.menuNight = id;
+    this.audio.click();
+    this.emit();
+  }
+
+  selectDifficulty(difficulty: Difficulty) {
+    if (!DIFFICULTY_ORDER.includes(difficulty)) return;
+    this.audio.unlock();
+    this.audio.click();
+    this.save = writeSave(setDifficulty(this.save, difficulty));
+    this.emit();
+  }
+
+  persistProgress() {
+    if (!this.started || this.sim.status !== 'playing') return;
+    this.save = writeSave(withInProgress(this.save, this.sim.serialize()));
+  }
+
+  private onPageHide = () => {
+    this.persistProgress();
+  };
+
+  private onVisibility = () => {
+    if (document.visibilityState === 'hidden') this.persistProgress();
+  };
+
+  private finishNight(won: boolean) {
+    if (this.resultRecorded) return;
+    this.resultRecorded = true;
+    const sim = this.sim;
+    const cfg = getNight(sim.night);
+    const stars = won ? starsFor(sim.gifts, cfg.giftTarget, sim.timeLeft, sim.wrong) : 0;
+    this.save = writeSave(
+      recordNightResult(this.save, {
+        night: sim.night,
+        difficulty: sim.difficulty,
+        won,
+        gifts: sim.gifts,
+        delivered: sim.delivered,
+        wrong: sim.wrong,
+        bestCombo: sim.bestCombo,
+        timeLeft: sim.timeLeft,
+        gold: Math.floor(sim.gold),
+      }),
+    );
+    this.resultState = { won, stars };
     this.emit();
   }
 
@@ -320,6 +476,8 @@ export class Game {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('pagehide', this.onPageHide);
+    document.removeEventListener('visibilitychange', this.onVisibility);
     this.ro.disconnect();
     this.audio.dispose();
     this.popups.clear();
@@ -389,14 +547,24 @@ export class Game {
     this.fx.update(animDt);
 
     // décor
-    this.env.sleigh.setFill(sim.gifts / TUNE.giftTarget);
+    this.env.sleigh.setFill(sim.gifts / sim.giftTarget);
     this.env.update(animDt, this.gameTime, this.fx, sim.chillT > 0 ? 1 : 0, this.reducedMotion);
     this.audio.update(animDt);
 
     // fin de décollage
     if (sim.status === 'takeoff' && this.env.sleigh.takeoffT > 7.2) {
       sim.status = 'won';
+      this.finishNight(true);
       this.emit();
+    }
+
+    // sauvegarde automatique de la nuit en cours (toutes les 2 secondes réelles)
+    if (this.started && sim.status === 'playing') {
+      this.saveClock += frameDt;
+      if (this.saveClock >= 2) {
+        this.saveClock = 0;
+        this.persistProgress();
+      }
     }
 
     this.updateGhost();
@@ -551,6 +719,7 @@ export class Game {
     this.leftDown = true;
     if (!c) return;
     this.clickCell(c.x, c.z);
+    this.persistProgress();
     this.lastDrag = this.sim.inGrid(c.x, c.z) ? c : null;
     this.emit();
   };
@@ -654,6 +823,7 @@ export class Game {
           this.sim.status !== 'lost'
         ) {
           this.clickCell(start.cell.x, start.cell.z);
+          this.persistProgress();
           this.emit();
         }
         this.leftDown = false;
@@ -760,6 +930,7 @@ export class Game {
     } else if (this.hover && this.sim.inGrid(this.hover.x, this.hover.z)) {
       if (this.sim.rotateAt(this.hover.x, this.hover.z)) this.audio.rotate();
     }
+    this.persistProgress();
     this.emit();
   }
 
@@ -783,7 +954,8 @@ export class Game {
 
   toggleMute() {
     this.audio.unlock();
-    this.audio.toggleMute();
+    const muted = this.audio.toggleMute();
+    this.save = writeSave(setMuted(this.save, muted));
     this.emit();
   }
 
@@ -796,6 +968,7 @@ export class Game {
     if (!this.selectedId) return;
     this.sim.setSorter(this.selectedId, patch);
     this.audio.click();
+    this.persistProgress();
     this.emit();
   }
 
@@ -807,6 +980,7 @@ export class Game {
   private repairHit(b: Building) {
     if (this.sim.repairClick(b.id)) this.selectedId = b.id;
     this.processEvents();
+    this.persistProgress();
     this.emit();
   }
 
@@ -1179,7 +1353,7 @@ export class Game {
         break;
       case 'orderFail':
         this.audio.orderFail();
-        this.pushBanner(`Commande expirée ! −${TUNE.expirePenalty} Or`, 'bad', 3500);
+        this.pushBanner(`Commande expirée ! −${sim.expirePenalty} Or`, 'bad', 3500);
         break;
       case 'orderDone':
         break;
@@ -1202,6 +1376,7 @@ export class Game {
         break;
       case 'lost':
         this.audio.lose();
+        this.finishNight(false);
         break;
       default:
         break;
@@ -1244,12 +1419,16 @@ export class Game {
     }
     const now = performance.now();
     const phase: UIState['phase'] = !this.started ? 'intro' : sim.status === 'won' ? 'won' : sim.status === 'lost' ? 'lost' : 'playing';
+    const activeNight = getNight(this.started ? sim.night : this.menuNight);
+    const difficulty = this.started ? sim.difficulty : this.save.difficulty;
+    const diffCfg = DIFFICULTIES[difficulty] ?? DIFFICULTIES.lutin;
+    const bestStars = NIGHTS.map((n) => this.save.best[bestKey(difficulty, n.id)]?.stars ?? 0);
     return {
       phase,
       status: sim.status,
       gold: sim.gold,
       gifts: sim.gifts,
-      target: TUNE.giftTarget,
+      target: this.started ? sim.giftTarget : activeNight.giftTarget,
       timeLeft: sim.timeLeft,
       speed: this.speedMul,
       paused: this.paused,
@@ -1266,6 +1445,22 @@ export class Game {
       banner: this.banner && now < this.banner.until ? { id: this.banner.id, text: this.banner.text, kind: this.banner.kind } : null,
       hint,
       stats: { delivered: sim.delivered, failed: sim.failed, wrong: sim.wrong, bestCombo: sim.bestCombo, ops: sim.opsCount, buildings: sim.buildings.size },
+      night: activeNight.id,
+      nightName: activeNight.name,
+      nightSubtitle: activeNight.subtitle,
+      nightTarget: activeNight.giftTarget,
+      nightLength: activeNight.nightLength,
+      difficulty,
+      difficultyName: diffCfg.name,
+      difficultyDesc: diffCfg.desc,
+      unlocked: this.save.unlocked,
+      completed: [...this.save.completed],
+      menuNight: this.menuNight,
+      resumeNight: this.save.inProgress?.night ?? null,
+      bestStars,
+      hasNextNight: sim.night < NIGHTS.length && this.save.unlocked >= sim.night + 1,
+      campaignComplete: NIGHTS.every((n) => this.save.completed.includes(n.id)),
+      nightResult: this.resultState,
     };
   }
 }

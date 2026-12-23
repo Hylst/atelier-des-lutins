@@ -1,3 +1,12 @@
+# Version 1.2.0 (23/12/2026)
+
+- Campagne de Noël en trois nuits : La Veille (30 cadeaux, 12:00), Le Réveillon (36 cadeaux, 12:00) et Le Grand Départ (42 cadeaux, 11:00), avec déblocage séquentiel, étoiles et records.
+- Trois difficultés (Apprenti, Lutin, Grand Faiseur) au menu, boutons de 44 px avec `aria-pressed` : caisse de départ, durée des commandes, fréquence des surchauffes et pénalité d'expiration ajustées.
+- Sauvegarde locale versionnée `atelier-des-lutins-v1` : difficulté, sourdine, nuits terminées, records par difficulté et instantané sérialisable de la nuit en cours (générateur déterministe inclus) ; reprise exacte depuis le menu et sauvegarde automatique toutes les deux secondes et sur les actions.
+- Écran de fin adapté : difficulté, étoiles, bouton Nuit suivante, Rejouer une nuit et Retour au menu.
+- E2E de la campagne, de la difficulté et de la reprise après rechargement ; E2E des pannes avec bourrage d'emballeuse et surchauffe réparée aux clics.
+- 22 tests Vitest et 7 parcours Playwright avec axe-core.
+
 # Version 1.1.0 (23/12/2026)
 
 - Mouvement réduit : attribut `data-reduced-motion` sur le conteneur, animations non essentielles des rennes, du traîneau, du feu et des guirlandes coupées ; le pincement et le glissement du décor restent disponibles.

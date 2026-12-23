@@ -3,11 +3,14 @@ import {
   COLOR_CSS,
   COLOR_LABEL,
   COSTS,
+  DIFFICULTIES,
+  DIFFICULTY_ORDER,
   DIR_ARROWS,
   DIR_NAMES,
   KIND_LABEL,
   MAT_LABEL,
   MAT_VARIANTS,
+  NIGHTS,
   PAINT_VARIANTS,
   TOY_LABEL,
   TUNE,
@@ -132,7 +135,9 @@ function TopRight({ ui, game, onHelp }: { ui: UIState; game: Game; onHelp: () =>
           <span className="flex items-center gap-1.5">
             <GiftsIcon size={20} /> Cadeaux : <span className="text-[#ffe066]">{ui.gifts}</span> / {ui.target}
           </span>
-          <span className="text-[11px] font-bold text-[#ffe9a8]/70">NUIT</span>
+          <span className="text-[11px] font-bold text-[#ffe9a8]/70" title={`Nuit ${ui.night} · ${ui.nightName} · ${ui.difficultyName}`}>
+            NUIT {ui.night} · {ui.difficultyName.toUpperCase()}
+          </span>
         </div>
         <div className="st-gauge">
           <div style={{ width: `${pct}%` }} />
@@ -423,23 +428,82 @@ function Controls() {
   );
 }
 
-function Intro({ onStart }: { onStart: () => void }) {
+function Intro({ ui, game }: { ui: UIState; game: Game }) {
+  const selectedNight = NIGHTS.find((n) => n.id === ui.menuNight) ?? NIGHTS[0];
+  const canResume = ui.resumeNight !== null && ui.resumeNight === ui.menuNight;
   return (
     <div className="st-intro pointer-events-auto absolute inset-0 flex items-center justify-center bg-[#050b1f]/55 p-4 backdrop-blur-[3px]">
-      <div className="st-parchment st-pop-in max-h-full w-[640px] max-w-full overflow-auto p-6 text-center">
+      <div className="st-parchment st-pop-in max-h-full w-[680px] max-w-full overflow-auto p-6 text-center">
         <div className="st-title">L’ATELIER DES LUTINS</div>
         <div className="mb-3 mt-1 text-sm font-black uppercase tracking-[0.25em] text-[#a8402c]">La Logistique de Noël</div>
-        <p className="mx-auto mb-4 max-w-[520px] text-[14px] font-semibold leading-snug text-[#4a2e17]">
+        <div className="mb-2 text-[13px] font-black uppercase tracking-wider text-[#8a5f2c]">
+          Nuit {selectedNight.id} · {selectedNight.name} — {selectedNight.subtitle}
+        </div>
+        <p className="mx-auto mb-3 max-w-[540px] text-[14px] font-semibold leading-snug text-[#4a2e17]">
           Il fait nuit au Pôle Nord. Construisez la chaîne de production la plus folle du monde : fabriquez, peignez, emballez et catapultez
-          <b> {TUNE.giftTarget} cadeaux </b> dans la hotte avant l’aube. Gare aux pannes, aux bourrages et au courant d’air glacial !
+          <b> {selectedNight.giftTarget} cadeaux </b> dans la hotte avant l’aube ({fmtClock(selectedNight.nightLength)}). Gare aux pannes, aux
+          bourrages et au courant d’air glacial !
         </p>
-        <div className="mb-4 rounded-xl bg-[#00000010] p-3">
+        <div className="st-campaign" role="group" aria-label="Campagne de Noël">
+          {NIGHTS.map((n) => {
+            const locked = n.id > ui.unlocked;
+            const done = ui.completed.includes(n.id);
+            const stars = ui.bestStars[n.id - 1] ?? 0;
+            const selected = ui.menuNight === n.id;
+            return (
+              <button
+                key={n.id}
+                type="button"
+                className={`st-night ${selected ? 'st-night-on' : ''}`}
+                disabled={locked}
+                aria-pressed={selected}
+                onClick={() => game.selectNight(n.id)}
+              >
+                <span className="st-night-no">Nuit {n.id}</span>
+                <span className="st-night-name">{n.name}</span>
+                <span className="st-night-meta">{locked ? 'Verrouillée' : `${n.giftTarget} cadeaux · ${fmtClock(n.nightLength)}`}</span>
+                <span className="st-night-stars" aria-hidden="true">
+                  {done ? (stars > 0 ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : '✓') : locked ? '🔒' : '·'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="st-diff" role="group" aria-label="Difficulté">
+          <span className="st-diff-title">Difficulté</span>
+          <div className="st-diff-row">
+            {DIFFICULTY_ORDER.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={`st-diff-btn ${ui.difficulty === id ? 'st-diff-on' : ''}`}
+                data-diff={id}
+                aria-pressed={ui.difficulty === id}
+                title={DIFFICULTIES[id].desc}
+                onClick={() => game.selectDifficulty(id)}
+              >
+                {DIFFICULTIES[id].name}
+              </button>
+            ))}
+          </div>
+          <p className="st-diff-desc">{ui.difficultyDesc}</p>
+        </div>
+        <div className="mb-3 rounded-xl bg-[#00000010] p-3">
           <Controls />
         </div>
-        <button type="button" className="st-bigbtn st-bigbtn-red mx-auto" onClick={onStart}>
-          <PlayIcon size={20} /> Commencer la nuit
-        </button>
-        <div className="mt-2 text-[11px] font-bold text-[#8a5f2c]">Un atelier est déjà en marche : ajoutez une Cabine de Peinture rouge et une Emballeuse pour la première commande.</div>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {canResume && (
+            <button type="button" className="st-bigbtn st-bigbtn-green" onClick={() => game.resumeNight()}>
+              <PlayIcon size={20} /> Reprendre la nuit {ui.resumeNight}
+            </button>
+          )}
+          <button type="button" className="st-bigbtn st-bigbtn-red" onClick={() => game.startNight(ui.menuNight)}>
+            <PlayIcon size={20} /> Commencer la nuit
+          </button>
+        </div>
+        <div className="mt-2 text-[11px] font-bold text-[#8a5f2c]">
+          Un atelier est déjà en marche : ajoutez une Cabine de Peinture rouge et une Emballeuse pour la première commande.
+        </div>
         <p className="st-credits">Jeu imaginé et dirigé par Geoffroy Streit (Hylst), avec l’aide d’une IA. Graphismes générés par IA, sons synthétisés en Web Audio.</p>
       </div>
     </div>
@@ -473,9 +537,19 @@ function Help({ onClose }: { onClose: () => void }) {
 
 function EndScreen({ ui, game }: { ui: UIState; game: Game }) {
   const won = ui.phase === 'won';
+  const stars = ui.nightResult?.stars ?? 0;
+  const nextNight = NIGHTS.find((n) => n.id === ui.night + 1);
+  const showNext = won && ui.hasNextNight && !!nextNight;
+  const subtitle = won
+    ? ui.campaignComplete
+      ? 'La hotte est pleine : le traîneau s’envole dans le ciel étoilé. La campagne de Noël est terminée, tout le Pôle Nord vous salue !'
+      : showNext
+        ? `La hotte est pleine : le traîneau s’envole dans le ciel étoilé. La nuit suivante vous attend : ${nextNight!.name}.`
+        : 'La hotte est pleine : le traîneau s’envole dans le ciel étoilé. Tous les enfants auront leurs cadeaux !'
+    : `Il manquait ${ui.target - ui.gifts} cadeaux. Le traîneau n’a pas pu partir à temps…`;
   return (
     <div className="st-end pointer-events-auto absolute inset-0 flex items-center justify-center bg-[#050b1f]/60 p-4 backdrop-blur-[2px]">
-      <div className="st-parchment st-pop-in max-h-full w-[520px] max-w-full overflow-y-auto p-6 text-center">
+      <div className="st-parchment st-pop-in max-h-full w-[540px] max-w-full overflow-y-auto p-6 text-center">
         <div className="flex items-center justify-center gap-1">
           {won ? (
             <>
@@ -488,11 +562,16 @@ function EndScreen({ ui, game }: { ui: UIState; game: Game }) {
           )}
         </div>
         <div className="st-title mt-2 !text-4xl">{won ? 'Mission accomplie !' : 'L’aube se lève…'}</div>
-        <p className="mx-auto mb-4 mt-2 max-w-[400px] text-sm font-semibold text-[#4a2e17]">
-          {won
-            ? 'La hotte est pleine : le traîneau s’envole dans le ciel étoilé. Tous les enfants auront leurs cadeaux !'
-            : `Il manquait ${ui.target - ui.gifts} cadeaux. Le traîneau n’a pas pu partir à temps…`}
-        </p>
+        <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#8a5f2c]">
+          Nuit {ui.night} · {ui.nightName} · {ui.difficultyName}
+        </div>
+        {won && (
+          <div className="mt-1 text-2xl font-black tracking-[0.2em] text-[#b8860b]" role="img" aria-label={`${stars} étoile${stars > 1 ? 's' : ''} sur 3`}>
+            {'★'.repeat(stars)}
+            <span className="opacity-35">{'★'.repeat(Math.max(0, 3 - stars))}</span>
+          </div>
+        )}
+        <p className="mx-auto mb-4 mt-2 max-w-[420px] text-sm font-semibold text-[#4a2e17]">{subtitle}</p>
         <div className="mb-4 grid grid-cols-3 gap-2 text-[12px] font-bold">
           {[
             ['Cadeaux', `${ui.gifts} / ${ui.target}`],
@@ -508,9 +587,25 @@ function EndScreen({ ui, game }: { ui: UIState; game: Game }) {
             </div>
           ))}
         </div>
-        <button type="button" className="st-bigbtn st-bigbtn-red mx-auto" onClick={() => game.restart()}>
-          Rejouer une nuit
-        </button>
+        <div className="flex flex-col items-center gap-2">
+          {showNext ? (
+            <button type="button" className="st-bigbtn st-bigbtn-red" onClick={() => game.nextNight()}>
+              <PlayIcon size={20} /> Nuit suivante : {nextNight!.name}
+            </button>
+          ) : (
+            <button type="button" className="st-bigbtn st-bigbtn-red" onClick={() => game.restart()}>
+              Rejouer une nuit
+            </button>
+          )}
+          {showNext && (
+            <button type="button" className="st-bigbtn st-bigbtn-green" onClick={() => game.restart()}>
+              Rejouer une nuit
+            </button>
+          )}
+          <button type="button" className="st-textbtn" onClick={() => game.returnToMenu()}>
+            Retour au menu
+          </button>
+        </div>
         <p className="st-credits">Geoffroy Streit (Hylst), avec l’aide d’une IA. Graphismes générés par IA, sons synthétisés en Web Audio.</p>
       </div>
     </div>
@@ -546,7 +641,7 @@ export function Hud({ game, ui }: { game: Game; ui: UIState }) {
           <div className="text-xs font-semibold opacity-80">Espace pour reprendre : vous pouvez construire pendant la pause</div>
         </div>
       )}
-      {ui.phase === 'intro' && <Intro onStart={() => game.start()} />}
+      {ui.phase === 'intro' && <Intro ui={ui} game={game} />}
       {help && <Help onClose={() => setHelp(false)} />}
       {(ui.phase === 'won' || ui.phase === 'lost') && <EndScreen ui={ui} game={game} />}
     </div>

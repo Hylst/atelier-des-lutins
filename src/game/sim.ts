@@ -9,16 +9,21 @@ import {
   ARM_REST,
   BELT_Y,
   COSTS,
+  DEFAULT_DIFFICULTY,
+  DIFFICULTIES,
+  DIFFICULTY_ORDER,
   DX,
   DZ,
   GRID_H,
   GRID_W,
   HOTTE_TARGET,
   MAT_TOY,
+  NIGHTS,
   REFUND_RATE,
   TICK_DT,
   TUNE,
   clamp,
+  getNight,
   leftOf,
   lerp,
   makeRng,
@@ -27,12 +32,15 @@ import {
   rotCW,
   smooth,
   type Col,
+  type Difficulty,
   type Dir,
   type FinalToy,
   type ItemState,
   type Kind,
   type Mat,
   type PaintColor,
+  type Rng,
+  type ToyType,
 } from './constants';
 
 export type FilterKey = 'red' | 'blue' | 'green' | 'raw' | 'train' | 'bear' | 'console' | 'wrapped';
@@ -147,6 +155,242 @@ export type SimEvent =
 export type GameStatus = 'playing' | 'takeoff' | 'won' | 'lost';
 
 // ---------------------------------------------------------------------------
+// Instantané sérialisable d'une nuit en cours (sauvegarde et reprise)
+// ---------------------------------------------------------------------------
+export interface ItemSnapshot {
+  id: number;
+  type: ToyType;
+  material: Mat;
+  color: Col;
+  wrapped: boolean;
+  ribbon: boolean;
+  p: number;
+  entry: 0 | 1 | 2;
+  holder: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface BuildingSnapshot {
+  id: number;
+  kind: Kind;
+  variant: string;
+  x: number;
+  z: number;
+  dir: Dir;
+  item: ItemSnapshot | null;
+  items: ItemSnapshot[];
+  p: number;
+  phase: Phase;
+  timer: number;
+  duration: number;
+  transformed: boolean;
+  bypass: boolean;
+  ops: number;
+  broken: boolean;
+  repairClicks: number;
+  flash: number;
+  sort: SorterConfig;
+  rr: number;
+  outRel: OutRel;
+  blockedT: number;
+}
+
+export interface OrderSnapshot extends Order {}
+
+export interface ProjectileSnapshot {
+  item: ItemSnapshot;
+  t: number;
+  dur: number;
+  x0: number;
+  y0: number;
+  z0: number;
+  cx: number;
+  cy: number;
+  cz: number;
+  x1: number;
+  y1: number;
+  z1: number;
+  sleigh: boolean;
+}
+
+export interface SimSnapshot {
+  version: 1;
+  night: number;
+  difficulty: Difficulty;
+  rng: number;
+  tick: number;
+  time: number;
+  timeLeft: number;
+  gold: number;
+  gifts: number;
+  delivered: number;
+  failed: number;
+  wrong: number;
+  opsCount: number;
+  combo: number;
+  bestCombo: number;
+  frenzyT: number;
+  chillT: number;
+  nextChillIn: number;
+  nextOrderIn: number;
+  nextId: number;
+  nextItemId: number;
+  nextOrderId: number;
+  orders: OrderSnapshot[];
+  buildings: BuildingSnapshot[];
+  projectiles: ProjectileSnapshot[];
+}
+
+const KINDS: ReadonlySet<string> = new Set<Kind>([
+  'conveyor',
+  'spawner',
+  'workbench',
+  'painter',
+  'wrapper',
+  'sorter',
+  'catapult',
+]);
+const PHASES: ReadonlySet<string> = new Set<Phase>(['idle', 'working', 'jammed', 'loading', 'swing', 'recover']);
+const TOY_TYPES: ReadonlySet<string> = new Set(['raw', 'train', 'bear', 'console']);
+const MATS: ReadonlySet<string> = new Set(['wood', 'fabric', 'tech']);
+const COLOR_VALUES: ReadonlySet<string> = new Set(['none', 'red', 'blue', 'green']);
+const OUT_RELS: ReadonlySet<string> = new Set<OutRel>(['left', 'front', 'right']);
+const SORT_MODES: ReadonlySet<string> = new Set(['alt2', 'alt3', 'filter']);
+const FILTER_KEYS: ReadonlySet<string> = new Set<FilterKey>([
+  'red',
+  'blue',
+  'green',
+  'raw',
+  'train',
+  'bear',
+  'console',
+  'wrapped',
+]);
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function isItemSnapshot(raw: unknown): raw is ItemSnapshot {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const s = raw as Record<string, unknown>;
+  return (
+    isNum(s.id) &&
+    TOY_TYPES.has(String(s.type)) &&
+    MATS.has(String(s.material)) &&
+    COLOR_VALUES.has(String(s.color)) &&
+    typeof s.wrapped === 'boolean' &&
+    typeof s.ribbon === 'boolean' &&
+    isNum(s.p) &&
+    (s.entry === 0 || s.entry === 1 || s.entry === 2) &&
+    isNum(s.holder) &&
+    isNum(s.x) &&
+    isNum(s.y) &&
+    isNum(s.z)
+  );
+}
+
+function itemSnapshot(it: Item): ItemSnapshot {
+  return {
+    id: it.id,
+    type: it.type,
+    material: it.material,
+    color: it.color,
+    wrapped: it.wrapped,
+    ribbon: it.ribbon,
+    p: it.p,
+    entry: it.entry,
+    holder: it.holder,
+    x: it.x,
+    y: it.y,
+    z: it.z,
+  };
+}
+
+/** Validation structurelle d'un instantané lu depuis une sauvegarde */
+export function isSimSnapshot(raw: unknown): raw is SimSnapshot {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const s = raw as Record<string, unknown>;
+  if (s.version !== 1) return false;
+  if (!Number.isInteger(s.night) || (s.night as number) < 1 || (s.night as number) > NIGHTS.length) return false;
+  if (typeof s.difficulty !== 'string' || !DIFFICULTY_ORDER.includes(s.difficulty as Difficulty)) return false;
+  const numericKeys = [
+    'rng',
+    'tick',
+    'time',
+    'timeLeft',
+    'gold',
+    'gifts',
+    'delivered',
+    'failed',
+    'wrong',
+    'opsCount',
+    'combo',
+    'bestCombo',
+    'frenzyT',
+    'chillT',
+    'nextChillIn',
+    'nextOrderIn',
+    'nextId',
+    'nextItemId',
+    'nextOrderId',
+  ];
+  for (const key of numericKeys) if (!isNum(s[key])) return false;
+  if (!Array.isArray(s.buildings) || !Array.isArray(s.orders) || !Array.isArray(s.projectiles)) return false;
+  if (s.buildings.length > GRID_W * GRID_H) return false;
+  for (const rawB of s.buildings) {
+    if (!rawB || typeof rawB !== 'object' || Array.isArray(rawB)) return false;
+    const b = rawB as Record<string, unknown>;
+    if (!isNum(b.id) || !KINDS.has(String(b.kind)) || typeof b.variant !== 'string') return false;
+    if (!Number.isInteger(b.x) || !Number.isInteger(b.z)) return false;
+    if ((b.x as number) < 0 || (b.z as number) < 0 || (b.x as number) >= GRID_W || (b.z as number) >= GRID_H) return false;
+    if (!Number.isInteger(b.dir) || (b.dir as number) < 0 || (b.dir as number) > 3) return false;
+    if (!PHASES.has(String(b.phase))) return false;
+    if (b.item !== null && !isItemSnapshot(b.item)) return false;
+    if (!Array.isArray(b.items) || !b.items.every(isItemSnapshot)) return false;
+    if (!OUT_RELS.has(String(b.outRel))) return false;
+    if (!isNum(b.p) || !isNum(b.timer) || !isNum(b.duration) || !isNum(b.ops) || !isNum(b.repairClicks)) return false;
+    if (!isNum(b.flash) || !isNum(b.rr) || !isNum(b.blockedT)) return false;
+    if (b.sort && typeof b.sort === 'object') {
+      const sort = b.sort as Record<string, unknown>;
+      if (!SORT_MODES.has(String(sort.mode)) || !FILTER_KEYS.has(String(sort.filter))) return false;
+      if (!OUT_RELS.has(String(sort.match)) || !OUT_RELS.has(String(sort.other))) return false;
+    } else return false;
+  }
+  for (const rawO of s.orders) {
+    if (!rawO || typeof rawO !== 'object' || Array.isArray(rawO)) return false;
+    const o = rawO as Record<string, unknown>;
+    if (!isNum(o.id) || !isNum(o.time) || !isNum(o.duration) || !isNum(o.reward)) return false;
+    if (!o.spec || typeof o.spec !== 'object' || Array.isArray(o.spec)) return false;
+    const spec = o.spec as Record<string, unknown>;
+    if (!TOY_TYPES.has(String(spec.type)) || String(spec.type) === 'raw') return false;
+    if (!COLOR_VALUES.has(String(spec.color)) || typeof spec.wrapped !== 'boolean') return false;
+  }
+  for (const rawP of s.projectiles) {
+    if (!rawP || typeof rawP !== 'object' || Array.isArray(rawP)) return false;
+    const p = rawP as Record<string, unknown>;
+    if (!isItemSnapshot(p.item)) return false;
+    for (const key of ['t', 'dur', 'x0', 'y0', 'z0', 'cx', 'cy', 'cz', 'x1', 'y1', 'z1']) {
+      if (!isNum(p[key])) return false;
+    }
+    if (typeof p.sleigh !== 'boolean') return false;
+  }
+  return true;
+}
+
+export interface SimOptions {
+  night?: number;
+  difficulty?: Difficulty;
+  /** Construit une simulation vide (utilisé par la reprise depuis un instantané) */
+  empty?: boolean;
+}
+
+function clampNight(id: number): number {
+  if (!Number.isFinite(id)) return 1;
+  return Math.min(NIGHTS.length, Math.max(1, Math.floor(id)));
+}
+
+// ---------------------------------------------------------------------------
 // Utilitaires géométriques partagés (simulation + rendu)
 // ---------------------------------------------------------------------------
 /** Points d'entrée locaux (repère case : avant = -Z, droite = +X) */
@@ -221,10 +465,18 @@ export const DEFAULT_SORTER: SorterConfig = { mode: 'alt2', filter: 'red', match
 
 // ---------------------------------------------------------------------------
 export class Simulation {
+  night: number;
+  difficulty: Difficulty;
+  giftTarget: number;
+  nightLength: number;
+  startGold: number;
+  overheatEvery: number;
+  orderTimeMul: number;
+  expirePenalty: number;
   tick = 0;
   time = 0;
-  timeLeft = TUNE.nightLength;
-  gold = TUNE.startGold;
+  timeLeft: number;
+  gold: number;
   gifts = 0;
   status: GameStatus = 'playing';
   grid: (Building | null)[] = [];
@@ -245,17 +497,31 @@ export class Simulation {
   opsCount = 0;
   events: SimEvent[] = [];
 
-  private rng: () => number;
+  private rng: Rng;
   private nextId = 1;
   private nextItemId = 1;
   private nextOrderId = 1;
 
-  constructor(seed = 1225) {
+  constructor(seed = 1225, options: SimOptions = {}) {
+    const nightCfg = getNight(clampNight(options.night ?? 1));
+    const difficulty = DIFFICULTIES[options.difficulty ?? DEFAULT_DIFFICULTY] ?? DIFFICULTIES[DEFAULT_DIFFICULTY];
+    this.night = nightCfg.id;
+    this.difficulty = difficulty.id;
+    this.giftTarget = nightCfg.giftTarget;
+    this.nightLength = nightCfg.nightLength;
+    this.startGold = Math.max(0, nightCfg.startGold + difficulty.goldDelta);
+    this.overheatEvery = Math.max(3, Math.round(TUNE.overheatEvery * difficulty.overheatMul));
+    this.orderTimeMul = difficulty.orderTimeMul;
+    this.expirePenalty = difficulty.expirePenalty;
+    this.timeLeft = this.nightLength;
+    this.gold = this.startGold;
     this.rng = makeRng(seed);
     this.grid = new Array(GRID_W * GRID_H).fill(null);
-    this.buildStarter();
-    this.orders.push(this.makeOrder(true));
-    this.events.push({ t: 'orderNew', order: this.orders[0] });
+    if (!options.empty) {
+      this.buildStarter();
+      this.orders.push(this.makeOrder(true));
+      this.events.push({ t: 'orderNew', order: this.orders[0] });
+    }
   }
 
   // ----------------------------------------------------------------- grille
@@ -589,7 +855,7 @@ export class Simulation {
     b.ops++;
     this.opsCount++;
     this.events.push({ t: 'op', b });
-    if (this.opsCount % TUNE.overheatEvery === 0 && !b.broken) {
+    if (this.opsCount % this.overheatEvery === 0 && !b.broken) {
       b.broken = true;
       b.repairClicks = 0;
       this.events.push({ t: 'broken', b });
@@ -844,7 +1110,7 @@ export class Simulation {
         this.combo = 0;
         if (!was) this.events.push({ t: 'frenzy', on: true });
       }
-      if (this.gifts >= TUNE.giftTarget && this.status === 'playing') {
+      if (this.gifts >= this.giftTarget && this.status === 'playing') {
         this.status = 'takeoff';
         this.orders = [];
         this.events.push({ t: 'takeoff' });
@@ -893,9 +1159,10 @@ export class Simulation {
     }
     const reward =
       40 + (spec.type === 'bear' ? 10 : spec.type === 'console' ? 20 : 0) + (spec.color !== 'none' ? 30 : 0) + (spec.wrapped ? 40 : 0);
-    const duration = tutorial
+    const baseDuration = tutorial
       ? 100
       : Math.round((50 + (spec.color !== 'none' ? 10 : 0) + (spec.wrapped ? 15 : 0)) * (1 - 0.03 * tier));
+    const duration = Math.max(8, Math.round(baseDuration * this.orderTimeMul));
     return { id: this.nextOrderId++, spec, time: duration, duration, reward };
   }
 
@@ -917,7 +1184,7 @@ export class Simulation {
           this.orders = this.orders.filter((q) => q !== o);
           this.failed++;
           this.combo = 0;
-          this.gold = Math.max(0, this.gold - TUNE.expirePenalty);
+          this.gold = Math.max(0, this.gold - this.expirePenalty);
           this.events.push({ t: 'orderFail', order: o });
         }
       }
@@ -1075,6 +1342,235 @@ export class Simulation {
     if (this.canAccept(t, b.dir)) {
       its.shift();
       this.acceptAt(t, f, b.dir);
+    }
+  }
+
+  // ------------------------------------------------------------- instantané
+  /** Instantané complet et sérialisable d'une nuit en cours. */
+  serialize(): SimSnapshot {
+    return {
+      version: 1,
+      night: this.night,
+      difficulty: this.difficulty,
+      rng: this.rng.getState(),
+      tick: this.tick,
+      time: this.time,
+      timeLeft: this.timeLeft,
+      gold: this.gold,
+      gifts: this.gifts,
+      delivered: this.delivered,
+      failed: this.failed,
+      wrong: this.wrong,
+      opsCount: this.opsCount,
+      combo: this.combo,
+      bestCombo: this.bestCombo,
+      frenzyT: this.frenzyT,
+      chillT: this.chillT,
+      nextChillIn: this.nextChillIn,
+      nextOrderIn: this.nextOrderIn,
+      nextId: this.nextId,
+      nextItemId: this.nextItemId,
+      nextOrderId: this.nextOrderId,
+      orders: this.orders.map((o) => ({ id: o.id, spec: { ...o.spec }, time: o.time, duration: o.duration, reward: o.reward })),
+      buildings: [...this.buildings.values()].map((b) => ({
+        id: b.id,
+        kind: b.kind,
+        variant: b.variant,
+        x: b.x,
+        z: b.z,
+        dir: b.dir,
+        item: b.item ? itemSnapshot(b.item) : null,
+        items: b.items.map(itemSnapshot),
+        p: b.p,
+        phase: b.phase,
+        timer: b.timer,
+        duration: b.duration,
+        transformed: b.transformed,
+        bypass: b.bypass,
+        ops: b.ops,
+        broken: b.broken,
+        repairClicks: b.repairClicks,
+        flash: b.flash,
+        sort: { ...b.sort },
+        rr: b.rr,
+        outRel: b.outRel,
+        blockedT: b.blockedT,
+      })),
+      projectiles: this.projectiles.map((pr) => ({
+        item: itemSnapshot(pr.item),
+        t: pr.t,
+        dur: pr.dur,
+        x0: pr.x0,
+        y0: pr.y0,
+        z0: pr.z0,
+        cx: pr.cx,
+        cy: pr.cy,
+        cz: pr.cz,
+        x1: pr.x1,
+        y1: pr.y1,
+        z1: pr.z1,
+        sleigh: pr.sleigh,
+      })),
+    };
+  }
+
+  /** Reconstruit une simulation depuis un instantané validé, ou null si illisible. */
+  static restore(raw: unknown): Simulation | null {
+    if (!isSimSnapshot(raw)) return null;
+    try {
+      const snap = raw;
+      const sim = new Simulation(1, { night: snap.night, difficulty: snap.difficulty, empty: true });
+      sim.rng.setState(Math.floor(snap.rng) >>> 0);
+      sim.tick = Math.max(0, Math.floor(snap.tick));
+      sim.time = Math.max(0, snap.time);
+      sim.timeLeft = clamp(snap.timeLeft, 0, sim.nightLength);
+      sim.gold = Math.max(0, snap.gold);
+      sim.gifts = Math.max(0, Math.floor(snap.gifts));
+      sim.delivered = Math.max(0, Math.floor(snap.delivered));
+      sim.failed = Math.max(0, Math.floor(snap.failed));
+      sim.wrong = Math.max(0, Math.floor(snap.wrong));
+      sim.opsCount = Math.max(0, Math.floor(snap.opsCount));
+      sim.combo = Math.max(0, Math.floor(snap.combo));
+      sim.bestCombo = Math.max(0, Math.floor(snap.bestCombo));
+      sim.frenzyT = Math.max(0, snap.frenzyT);
+      sim.chillT = Math.max(0, snap.chillT);
+      sim.nextChillIn = Math.max(0, snap.nextChillIn);
+      sim.nextOrderIn = Math.max(0, snap.nextOrderIn);
+      sim.status = snap.timeLeft <= 0 && sim.gifts < sim.giftTarget ? 'lost' : sim.gifts >= sim.giftTarget ? 'takeoff' : 'playing';
+      sim.grid = new Array(GRID_W * GRID_H).fill(null);
+      sim.buildings.clear();
+      sim.items.clear();
+      sim.orders = [];
+      sim.projectiles = [];
+      sim.events = [];
+
+      const makeItem = (si: ItemSnapshot): Item => ({
+        id: Math.floor(si.id),
+        type: si.type,
+        material: si.material,
+        color: si.color,
+        wrapped: si.wrapped,
+        ribbon: si.ribbon,
+        p: clamp(si.p, 0, 1),
+        entry: si.entry,
+        holder: Math.floor(si.holder),
+        x: si.x,
+        y: si.y,
+        z: si.z,
+        px: si.x,
+        py: si.y,
+        pz: si.z,
+        fresh: false,
+      });
+
+      let maxBuildingId = 0;
+      let maxItemId = 0;
+      for (const sb of snap.buildings) {
+        const sortSrc = sb.sort;
+        const sort: SorterConfig = {
+          mode: SORT_MODES.has(sortSrc.mode) ? sortSrc.mode : 'alt2',
+          filter: FILTER_KEYS.has(sortSrc.filter) ? sortSrc.filter : 'red',
+          match: OUT_RELS.has(sortSrc.match) ? sortSrc.match : 'left',
+          other: OUT_RELS.has(sortSrc.other) ? sortSrc.other : 'front',
+        };
+        const b: Building = {
+          id: Math.floor(sb.id),
+          kind: sb.kind,
+          variant: sb.variant,
+          x: sb.x,
+          z: sb.z,
+          dir: sb.dir,
+          items: [],
+          curve: 0,
+          sheltered: false,
+          item: null,
+          p: clamp(sb.p, 0, 1),
+          phase: sb.phase,
+          timer: Math.max(0, sb.timer),
+          duration: Math.max(0.001, sb.duration),
+          transformed: !!sb.transformed,
+          bypass: !!sb.bypass,
+          ops: Math.max(0, Math.floor(sb.ops)),
+          broken: !!sb.broken,
+          repairClicks: Math.max(0, Math.floor(sb.repairClicks)),
+          flash: Math.max(0, sb.flash),
+          sort,
+          rr: Math.max(0, Math.floor(sb.rr)),
+          outRel: sb.outRel,
+          blockedT: Math.max(0, sb.blockedT),
+        };
+        maxBuildingId = Math.max(maxBuildingId, b.id);
+        for (const si of sb.items) {
+          const it = makeItem(si);
+          it.holder = b.id;
+          b.items.push(it);
+          sim.items.set(it.id, it);
+          maxItemId = Math.max(maxItemId, it.id);
+        }
+        if (sb.item) {
+          const it = makeItem(sb.item);
+          it.holder = b.id;
+          b.item = it;
+          sim.items.set(it.id, it);
+          maxItemId = Math.max(maxItemId, it.id);
+        }
+        if (sim.grid[b.z * GRID_W + b.x]) return null;
+        sim.grid[b.z * GRID_W + b.x] = b;
+        sim.buildings.set(b.id, b);
+      }
+
+      for (const sp of snap.projectiles) {
+        const it = makeItem(sp.item);
+        it.holder = 0;
+        sim.items.set(it.id, it);
+        maxItemId = Math.max(maxItemId, it.id);
+        sim.projectiles.push({
+          item: it,
+          t: Math.max(0, sp.t),
+          dur: Math.max(0.05, sp.dur),
+          x0: sp.x0,
+          y0: sp.y0,
+          z0: sp.z0,
+          cx: sp.cx,
+          cy: sp.cy,
+          cz: sp.cz,
+          x1: sp.x1,
+          y1: sp.y1,
+          z1: sp.z1,
+          sleigh: sp.sleigh,
+        });
+      }
+
+      let maxOrderId = 0;
+      for (const so of snap.orders) {
+        const order: Order = {
+          id: Math.floor(so.id),
+          spec: { type: so.spec.type as FinalToy, color: so.spec.color as Col, wrapped: !!so.spec.wrapped },
+          time: Math.max(0, so.time),
+          duration: Math.max(0.001, so.duration),
+          reward: Math.max(0, Math.floor(so.reward)),
+        };
+        maxOrderId = Math.max(maxOrderId, order.id);
+        sim.orders.push(order);
+      }
+
+      sim.nextId = Math.max(Math.floor(snap.nextId), maxBuildingId + 1);
+      sim.nextItemId = Math.max(Math.floor(snap.nextItemId), maxItemId + 1);
+      sim.nextOrderId = Math.max(Math.floor(snap.nextOrderId), maxOrderId + 1);
+      sim.recompute();
+      for (const it of sim.items.values()) {
+        if (it.holder > 0) {
+          sim.locate(it);
+          it.px = it.x;
+          it.py = it.y;
+          it.pz = it.z;
+        }
+      }
+      for (const b of sim.buildings.values()) sim.events.push({ t: 'built', b });
+      for (const it of sim.items.values()) sim.events.push({ t: 'itemNew', item: it });
+      return sim;
+    } catch {
+      return null;
     }
   }
 
