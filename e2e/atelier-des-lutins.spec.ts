@@ -304,3 +304,20 @@ test("mobile 320 x 568 : accueil et partie sans debordement", async ({ browser }
   expect(tracked.external).toEqual([]);
   await context.close();
 });
+
+
+test("mouvement reduit : attribut pose, aucune erreur", async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const tracked = trackErrors(page);
+  await page.goto("./?debug=1");
+  await expect(page.locator('[data-reduced-motion="true"]')).toHaveCount(1);
+  const flag = await page.evaluate(() => Boolean((window as unknown as { __game?: { debug?: { game?: { reducedMotion?: boolean } } } }).__game?.debug?.game?.reducedMotion));
+  expect(flag).toBe(true);
+  await page.getByRole("button", { name: "Commencer la nuit" }).click();
+  await expect(page.locator(".st-intro")).toHaveCount(0);
+  await expect.poll(async () => (await simState(page)).status).toBe("playing");
+  await expectAxeClean(page, "partie mouvement reduit");
+  expect(tracked.errors).toEqual([]);
+  expect(tracked.external).toEqual([]);
+});

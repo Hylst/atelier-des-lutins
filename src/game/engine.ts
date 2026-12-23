@@ -140,6 +140,7 @@ export class Game {
   private paused = false;
   private speedMul = 1;
   private disposed = false;
+  private reducedMotion = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   // --- Caméra
   private camTarget = new THREE.Vector3(9.8, 0, 6.4);
@@ -184,6 +185,7 @@ export class Game {
   private ro: ResizeObserver;
 
   constructor(private container: HTMLElement, popupLayer: HTMLElement) {
+    container.dataset.reducedMotion = this.reducedMotion ? 'true' : 'false';
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(dpr);
@@ -388,7 +390,7 @@ export class Game {
 
     // décor
     this.env.sleigh.setFill(sim.gifts / TUNE.giftTarget);
-    this.env.update(animDt, this.gameTime, this.fx, sim.chillT > 0 ? 1 : 0);
+    this.env.update(animDt, this.gameTime, this.fx, sim.chillT > 0 ? 1 : 0, this.reducedMotion);
     this.audio.update(animDt);
 
     // fin de décollage

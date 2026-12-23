@@ -1,3 +1,8 @@
+# Version 1.1.0 (23/12/2026)
+
+- Mouvement réduit : attribut `data-reduced-motion` sur le conteneur, animations non essentielles des rennes, du traîneau, du feu et des guirlandes coupées ; le pincement et le glissement du décor restent disponibles.
+- Test E2E mobile 390 x 844 étendu au pincement à deux doigts et au glissement du décor ; test E2E du mouvement réduit (5 parcours Playwright avec axe-core, 9 tests Vitest).
+
 # Version 1.0.0 (23/12/2026)
 
 - Première intégration à Hylst Games sous le nom L'Atelier des Lutins : base `/atelier-des-lutins/`, SEO complet, crédits visibles.

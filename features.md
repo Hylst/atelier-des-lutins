@@ -7,5 +7,5 @@
 - **Progression** : trente cadeaux à livrer en douze minutes, vitesse 1x, 2x ou 3x, pause et construction pendant la pause.
 - **Décor 3D procédural** : atelier en rondins, quai du traîneau, rennes, neige, guirlandes et particules.
 - **Audio Web Audio** : ambiance, cloches, machines, catapulte, livraisons et fanfare de décollage.
-- **Tactile** : dock en grille de 44 px minimum, panneaux compacts, pincement pour zoomer, glissement du décor pour déplacer la caméra.
-- **Accessibilité** : boutons nommés, aide lisible, crédits, mouvement réduit.
+- **Tactile** : dock en grille de 44 px minimum, panneaux compacts, pincement pour zoomer, glissement du décor pour déplacer la caméra, vérifiés par E2E et `check-touch`.
+- **Accessibilité** : boutons nommés, aide lisible, crédits, mouvement réduit (attribut `data-reduced-motion`, animations non essentielles des rennes, du traîneau, du feu et des guirlandes coupées).

@@ -72,8 +72,16 @@ class Reindeer {
     g.add(this.head);
   }
 
-  update(dt: number, time: number, gallop: boolean) {
+  update(dt: number, time: number, gallop: boolean, reducedMotion = false) {
     this.phase += dt;
+    if (reducedMotion && !gallop) {
+      this.body.scale.y = 1;
+      this.legs.forEach((l) => {
+        l.rotation.x = lerp(l.rotation.x, 0, Math.min(1, dt * 10));
+      });
+      this.head.rotation.set(0, 0, 0);
+      return;
+    }
     this.body.scale.y = 1 + 0.015 * Math.sin(time * 2 + this.phase);
     if (gallop) {
       this.legs.forEach((l, i) => (l.rotation.x = Math.sin(time * 16 + (i % 2) * Math.PI + (i > 1 ? 1 : 0)) * 0.9));
@@ -229,7 +237,7 @@ export class SleighRig {
     return this.root.position;
   }
 
-  update(dt: number, time: number, fx: Particles) {
+  update(dt: number, time: number, fx: Particles, reducedMotion = false) {
     this.fillShown = lerp(this.fillShown, this.fill, Math.min(1, dt * 3));
     this.bumpAge += dt;
     const bump = this.bumpAge < 1 ? Math.exp(-this.bumpAge * 5) * Math.sin(this.bumpAge * 22) : 0;
@@ -244,12 +252,12 @@ export class SleighRig {
       const e = Math.pow(u, 2.1);
       this.root.position.set(SLEIGH_X + 10 * u * u, 18 * e + 0.0, SLEIGH_Z - 26 * u * u);
       this.root.rotation.x = 0.45 * smooth(u * 2.2);
-      this.root.rotation.z = 0.08 * Math.sin(time * 3);
+      this.root.rotation.z = reducedMotion ? 0 : 0.08 * Math.sin(time * 3);
       if (u < 1.2 && Math.random() < 0.9) {
         fx.emit(this.root.position.x + rand(-0.6, 0.6), this.root.position.y + 0.1, this.root.position.z + rand(0, 3), rand(-0.3, 0.3), -0.2, rand(0, 1), 1.0, 0.09, Math.random() < 0.5 ? 0xffd45a : 0xffffff, { g: 0.5 });
       }
     }
-    for (const d of this.deer) d.update(dt, time, this.takeoffT > 0.2);
+    for (const d of this.deer) d.update(dt, time, this.takeoffT > 0.2, reducedMotion);
   }
 }
 
@@ -374,7 +382,7 @@ export interface Environment {
   sleigh: SleighRig;
   snow: Snow;
   sun: THREE.DirectionalLight;
-  update(dt: number, time: number, fx: Particles, chill: number): void;
+  update(dt: number, time: number, fx: Particles, chill: number, reducedMotion?: boolean): void;
 }
 
 export function createEnvironment(scene: THREE.Scene, A: AssetFactory, dpr: number): Environment {
@@ -709,17 +717,22 @@ export function createEnvironment(scene: THREE.Scene, A: AssetFactory, dpr: numb
     sleigh,
     snow,
     sun,
-    update(dt, time, fx, chill) {
+    update(dt, time, fx, chill, reducedMotion = false) {
       snow.amount = lerp(snow.amount, chill, Math.min(1, dt * 2.5));
       snow.update(dt, time);
-      sleigh.update(dt, time, fx);
-      fireLight.intensity = 14 + 5 * Math.sin(time * 11) * Math.sin(time * 7.3) + Math.random() * 2;
-      fire.children.forEach((c, i) => {
-        if (i === 0) return;
-        c.scale.y = (i === 1 ? 0.65 : i === 2 ? 0.45 : 0.3) * (1 + 0.25 * Math.sin(time * (9 + i * 3) + i));
-        c.scale.x = (i === 1 ? 0.3 : i === 2 ? 0.2 : 0.12) * (1 + 0.12 * Math.sin(time * (13 + i) + i));
-      });
-      for (const b of bulbMeshes) b.mat.emissiveIntensity = 1.5 + 1.1 * Math.sin(time * 3.2 + b.ph);
+      sleigh.update(dt, time, fx, reducedMotion);
+      if (reducedMotion) {
+        fireLight.intensity = 14;
+        for (const b of bulbMeshes) b.mat.emissiveIntensity = 1.5;
+      } else {
+        fireLight.intensity = 14 + 5 * Math.sin(time * 11) * Math.sin(time * 7.3) + Math.random() * 2;
+        fire.children.forEach((c, i) => {
+          if (i === 0) return;
+          c.scale.y = (i === 1 ? 0.65 : i === 2 ? 0.45 : 0.3) * (1 + 0.25 * Math.sin(time * (9 + i * 3) + i));
+          c.scale.x = (i === 1 ? 0.3 : i === 2 ? 0.2 : 0.12) * (1 + 0.12 * Math.sin(time * (13 + i) + i));
+        });
+        for (const b of bulbMeshes) b.mat.emissiveIntensity = 1.5 + 1.1 * Math.sin(time * 3.2 + b.ph);
+      }
       // la lumière hivernale devient plus froide pendant la rafale
       sun.intensity = lerp(2.3, 1.7, snow.amount);
     },
