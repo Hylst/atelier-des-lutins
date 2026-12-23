@@ -148,10 +148,18 @@ test("partie, construction, commande, aide, pause et fin", async ({ page }) => {
 
   await expectAxeClean(page, "partie 1440 x 900");
 
-  await page.evaluate(() => {
-    const sim = (window as unknown as { __game: { debug: { sim: { timeLeft: number } } } }).__game.debug.sim;
-    sim.timeLeft = 0.2;
+  // La nuit se termine par la vraie horloge de simulation, pas par un raccourci.
+  const left = await page.evaluate(() => {
+    const sim = (window as unknown as { __game: { debug: { sim: { step: () => void; timeLeft: number } } } }).__game.debug.sim;
+    let steps = 0;
+    while (sim.timeLeft > 0 && steps < 30000) {
+      sim.step();
+      steps += 1;
+    }
+    return { steps, timeLeft: sim.timeLeft };
   });
+  expect(left.timeLeft).toBe(0);
+  expect(left.steps).toBeGreaterThan(1000);
   await expect(page.locator(".st-end")).toBeVisible({ timeout: 10_000 });
   await expect(page.locator(".st-end .st-title")).toContainText("L’aube se lève");
   await expectAxeClean(page, "bilan 1440 x 900");
