@@ -1,0 +1,242 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+interface SimState {
+  status: string;
+  gold: number;
+  gifts: number;
+  delivered: number;
+  wrong: number;
+  orders: number;
+}
+
+async function simState(page: Page): Promise<SimState> {
+  return page.evaluate(() => {
+    const api = (window as unknown as { __game?: Record<string, any> }).__game;
+    if (!api) throw new Error("API de debug absente");
+    const sim = api.debug.sim;
+    return {
+      status: String(sim.status),
+      gold: Number(sim.gold),
+      gifts: Number(sim.gifts),
+      delivered: Number(sim.delivered),
+      wrong: Number(sim.wrong),
+      orders: sim.orders.length,
+    };
+  });
+}
+
+async function cellAt(page: Page, x: number, z: number): Promise<{ x: number; y: number }> {
+  return page.evaluate(
+    ({ gx, gz }) => {
+      const api = (window as unknown as { __game: { projectCell: (x: number, z: number) => { x: number; y: number } } }).__game;
+      return api.projectCell(gx, gz);
+    },
+    { gx: x, gz: z },
+  );
+}
+
+function trackErrors(page: Page) {
+  const errors: string[] = [];
+  const external: string[] = [];
+  const base = test.info().project.use.baseURL;
+  const allowed = base ? new URL(base).origin : "http://127.0.0.1:4178";
+  page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("request", (request) => {
+    const url = request.url();
+    if (!/^https?:/i.test(url)) return;
+    try {
+      if (new URL(url).origin !== allowed) external.push(url);
+    } catch {
+      external.push(url);
+    }
+  });
+  return { errors, external };
+}
+
+async function expectAxeClean(page: Page, label: string) {
+  const results = await new AxeBuilder({ page }).analyze();
+  const summary = results.violations.map(
+    (violation) => `${violation.id} [${violation.impact}] ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`,
+  );
+  expect(summary, `${label} : ${summary.join(" ; ")}`).toEqual([]);
+}
+
+test("accueil, credits et accessibilite", async ({ page }) => {
+  test.slow();
+  const tracked = trackErrors(page);
+  await page.goto("./");
+  await expect(page).toHaveTitle(/L'Atelier des Lutins/);
+  await expect(page.locator(".st-intro .st-title")).toContainText("L’ATELIER DES LUTINS");
+  await expect(page.locator(".st-credits").first()).toContainText("Geoffroy Streit (Hylst)");
+  await expect(page.locator(".st-credits").first()).toContainText("Graphismes générés par IA");
+  await expect(page.getByRole("button", { name: "Commencer la nuit" })).toBeVisible();
+  await expectAxeClean(page, "accueil 1440 x 900");
+  expect(tracked.errors).toEqual([]);
+  expect(tracked.external).toEqual([]);
+});
+
+test("partie, construction, commande, aide, pause et fin", async ({ page }) => {
+  test.slow();
+  const tracked = trackErrors(page);
+  await page.goto("./?debug=1");
+  await page.getByRole("button", { name: "Commencer la nuit" }).click();
+  await expect(page.locator(".st-intro")).toHaveCount(0);
+  await expect.poll(async () => (await simState(page)).status).toBe("playing");
+
+  await page.getByRole("button", { name: /Cabine/ }).click();
+  const cell85 = await cellAt(page, 8, 5);
+  await page.mouse.click(cell85.x, cell85.y);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const b = (window as unknown as { __game: { debug: { sim: { cell: (x: number, z: number) => { kind: string; variant: string } | null } } } }).__game.debug.sim.cell(8, 5);
+        return b ? `${b.kind}:${b.variant}` : "none";
+      }),
+    )
+    .toBe("painter:red");
+
+  await page.getByRole("button", { name: /Emballeuse/ }).click();
+  const cell95 = await cellAt(page, 9, 5);
+  await page.mouse.click(cell95.x, cell95.y);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const b = (window as unknown as { __game: { debug: { sim: { cell: (x: number, z: number) => { kind: string } | null } } } }).__game.debug.sim.cell(9, 5);
+        return b?.kind ?? "none";
+      }),
+    )
+    .toBe("wrapper");
+
+  await page.evaluate(() => {
+    const sim = (window as unknown as { __game: { debug: { sim: { step: () => void; delivered: number } } } }).__game.debug.sim;
+    for (let i = 0; i < 900 && sim.delivered < 1; i++) sim.step();
+  });
+  await expect.poll(async () => (await simState(page)).gifts, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  const afterDelivery = await simState(page);
+  expect(afterDelivery.delivered).toBeGreaterThanOrEqual(1);
+  expect(afterDelivery.wrong).toBe(0);
+
+  await page.getByRole("button", { name: /Trieur/ }).click();
+  const cell125 = await cellAt(page, 12, 5);
+  await page.mouse.click(cell125.x, cell125.y);
+  await expect(page.locator(".st-context")).toContainText("Trieur intelligent");
+  await page.getByRole("button", { name: "Filtre", exact: true }).click();
+  await page.getByRole("button", { name: "Rouge", exact: true }).click();
+  await page.getByRole("button", { name: "Fermer le panneau" }).click();
+  await expect(page.locator(".st-context")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Pause / reprendre (Espace)" }).click();
+  await expect(page.getByText("PAUSE", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Pause / reprendre (Espace)" }).click();
+  await expect(page.getByText("PAUSE", { exact: true })).toHaveCount(0);
+
+  const mute = page.getByRole("button", { name: "Couper le son" });
+  await mute.click();
+  await expect(page.getByRole("button", { name: "Activer le son" })).toBeVisible();
+  await page.getByRole("button", { name: "Activer le son" }).click();
+  await expect(page.getByRole("button", { name: "Couper le son" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Aide et commandes" }).click();
+  await expect(page.getByText("Commandes & astuces")).toBeVisible();
+  await expectAxeClean(page, "aide 1440 x 900");
+  await page.getByRole("button", { name: "Compris !" }).click();
+  await expect(page.getByText("Commandes & astuces")).toHaveCount(0);
+
+  await expectAxeClean(page, "partie 1440 x 900");
+
+  await page.evaluate(() => {
+    const sim = (window as unknown as { __game: { debug: { sim: { timeLeft: number } } } }).__game.debug.sim;
+    sim.timeLeft = 0.2;
+  });
+  await expect(page.locator(".st-end")).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator(".st-end .st-title")).toContainText("L’aube se lève");
+  await expectAxeClean(page, "bilan 1440 x 900");
+  await page.getByRole("button", { name: "Rejouer une nuit" }).click();
+  await expect(page.locator(".st-end")).toHaveCount(0);
+  await expect.poll(async () => (await simState(page)).status).toBe("playing");
+  expect(tracked.errors).toEqual([]);
+  expect(tracked.external).toEqual([]);
+});
+
+test("mobile 390 x 844 : construction au doigt, cibles et aucun debordement", async ({ browser }) => {
+  test.slow();
+  const context = await browser.newContext({
+    baseURL: test.info().project.use.baseURL,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 1,
+  });
+  const page = await context.newPage();
+  const tracked = trackErrors(page);
+  await page.goto("./?debug=1");
+  const overflowIntro = await page.evaluate(() => ({
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth,
+  }));
+  expect(overflowIntro.sw).toBeLessThanOrEqual(overflowIntro.cw + 1);
+  await expectAxeClean(page, "accueil 390 x 844");
+
+  await page.getByRole("button", { name: "Commencer la nuit" }).tap();
+  await expect(page.locator(".st-intro")).toHaveCount(0);
+  await expect(page.locator(".st-dockwrap")).toBeVisible();
+  const dockBox = await page.locator(".st-dockwrap .st-dock").first().boundingBox();
+  expect(dockBox).not.toBeNull();
+  expect(dockBox!.width).toBeGreaterThanOrEqual(44);
+  expect(dockBox!.height).toBeGreaterThanOrEqual(44);
+
+  await page.getByRole("button", { name: /Tapis/ }).first().tap();
+  const cell = await cellAt(page, 1, 1);
+  await page.touchscreen.tap(cell.x, cell.y);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const b = (window as unknown as { __game: { debug: { sim: { cell: (x: number, z: number) => { kind: string } | null } } } }).__game.debug.sim.cell(1, 1);
+        return b?.kind ?? "none";
+      }),
+    )
+    .toBe("conveyor");
+
+  const overflowGame = await page.evaluate(() => ({
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth,
+  }));
+  expect(overflowGame.sw).toBeLessThanOrEqual(overflowGame.cw + 1);
+  await expectAxeClean(page, "partie 390 x 844");
+  expect(tracked.errors).toEqual([]);
+  expect(tracked.external).toEqual([]);
+  await context.close();
+});
+
+test("mobile 320 x 568 : accueil et partie sans debordement", async ({ browser }) => {
+  test.slow();
+  const context = await browser.newContext({
+    baseURL: test.info().project.use.baseURL,
+    viewport: { width: 320, height: 568 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 1,
+  });
+  const page = await context.newPage();
+  const tracked = trackErrors(page);
+  await page.goto("./?debug=1");
+  const overflowIntro = await page.evaluate(() => ({
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth,
+  }));
+  expect(overflowIntro.sw).toBeLessThanOrEqual(overflowIntro.cw + 1);
+  await page.getByRole("button", { name: "Commencer la nuit" }).tap();
+  await expect(page.locator(".st-intro")).toHaveCount(0);
+  const overflowGame = await page.evaluate(() => ({
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth,
+  }));
+  expect(overflowGame.sw).toBeLessThanOrEqual(overflowGame.cw + 1);
+  expect(tracked.errors).toEqual([]);
+  expect(tracked.external).toEqual([]);
+  await context.close();
+});
