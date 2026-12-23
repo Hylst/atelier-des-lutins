@@ -437,7 +437,7 @@ function Intro({ ui, game }: { ui: UIState; game: Game }) {
         <div className="st-title">L’ATELIER DES LUTINS</div>
         <div className="mb-3 mt-1 text-sm font-black uppercase tracking-[0.25em] text-[#a8402c]">La Logistique de Noël</div>
         <div className="mb-2 text-[13px] font-black uppercase tracking-wider text-[#8a5f2c]">
-          Nuit {selectedNight.id} · {selectedNight.name} — {selectedNight.subtitle}
+          Nuit {selectedNight.id} · {selectedNight.name} · {selectedNight.subtitle}
         </div>
         <p className="mx-auto mb-3 max-w-[540px] text-[14px] font-semibold leading-snug text-[#4a2e17]">
           Il fait nuit au Pôle Nord. Construisez la chaîne de production la plus folle du monde : fabriquez, peignez, emballez et catapultez
