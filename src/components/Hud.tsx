@@ -432,8 +432,8 @@ function Intro({ ui, game }: { ui: UIState; game: Game }) {
   const selectedNight = NIGHTS.find((n) => n.id === ui.menuNight) ?? NIGHTS[0];
   const canResume = ui.resumeNight !== null && ui.resumeNight === ui.menuNight;
   return (
-    <div className="st-intro pointer-events-auto absolute inset-0 flex items-center justify-center bg-[#050b1f]/55 p-4 backdrop-blur-[3px]">
-      <div className="st-parchment st-pop-in max-h-full w-[680px] max-w-full overflow-auto p-6 text-center">
+    <div className="st-intro pointer-events-auto absolute inset-0 flex items-start justify-center overflow-y-auto bg-[#050b1f]/55 p-4 backdrop-blur-[3px]">
+      <div className="st-parchment st-pop-in my-auto w-[680px] max-w-full p-6 text-center">
         <div className="st-title">L’ATELIER DES LUTINS</div>
         <div className="mb-3 mt-1 text-sm font-black uppercase tracking-[0.25em] text-[#a8402c]">La Logistique de Noël</div>
         <div className="mb-2 text-[13px] font-black uppercase tracking-wider text-[#8a5f2c]">
@@ -548,8 +548,8 @@ function EndScreen({ ui, game }: { ui: UIState; game: Game }) {
         : 'La hotte est pleine : le traîneau s’envole dans le ciel étoilé. Tous les enfants auront leurs cadeaux !'
     : `Il manquait ${ui.target - ui.gifts} cadeaux. Le traîneau n’a pas pu partir à temps…`;
   return (
-    <div className="st-end pointer-events-auto absolute inset-0 flex items-center justify-center bg-[#050b1f]/60 p-4 backdrop-blur-[2px]">
-      <div className="st-parchment st-pop-in max-h-full w-[540px] max-w-full overflow-y-auto p-6 text-center">
+    <div className="st-end pointer-events-auto absolute inset-0 flex items-start justify-center overflow-y-auto bg-[#050b1f]/60 p-4 backdrop-blur-[2px]">
+      <div className="st-parchment st-pop-in my-auto w-[540px] max-w-full p-6 text-center">
         <div className="flex items-center justify-center gap-1">
           {won ? (
             <>
