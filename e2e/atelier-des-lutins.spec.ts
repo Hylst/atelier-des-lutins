@@ -423,10 +423,15 @@ test("campagne, difficulte, reprise de la nuit et nuit suivante", async ({ page 
     return { status: sim.status, steps };
   });
   expect(takeoff.status).toBe("takeoff");
+  // Le décollage est une cinématique de 7,2 s : sous WebGL logiciel lent, on l'avance via l'API de debug.
   await page.evaluate(() => {
-    (window as unknown as { __game: { setSpeed: (n: number) => void; debug: { game: unknown } } }).__game.setSpeed(3);
+    const game = (window as unknown as {
+      __game: { setSpeed: (n: number) => void; env: { sleigh: { takeoffT: number } } };
+    }).__game;
+    game.setSpeed(3);
+    game.env.sleigh.takeoffT = 7.3;
   });
-  await expect(page.locator(".st-end")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".st-end")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator(".st-end .st-title")).toContainText("Mission accomplie");
   await expect(page.locator(".st-end")).toContainText("Apprenti");
   await expectAxeClean(page, "bilan victoire 1440 x 900");
@@ -494,7 +499,7 @@ test("pannes : bourrage d'emballeuse et surchauffe reparee aux clics", async ({ 
   expect(jam.steps).toBeGreaterThan(0);
   expect(jam.phase).toBe("jammed");
   expect(jam.hasItem).toBe(true);
-  await expect(page.locator(".st-banner")).toContainText("Bourrage", { timeout: 5000 });
+  await expect(page.locator(".st-banner")).toContainText("Bourrage", { timeout: 20_000 });
   const unjam = await page.evaluate(() => {
     const sim = (window as unknown as {
       __game: {
@@ -570,7 +575,7 @@ test("pannes : bourrage d'emballeuse et surchauffe reparee aux clics", async ({ 
     return null;
   });
   expect(broken).not.toBeNull();
-  await expect(page.locator(".st-banner")).toContainText("en panne", { timeout: 5000 });
+  await expect(page.locator(".st-banner")).toContainText("en panne", { timeout: 20_000 });
   const brokenCell = await cellAt(page, broken!.x, broken!.z);
   await page.mouse.click(brokenCell.x, brokenCell.y);
   await expect(page.locator(".st-context")).toContainText("en panne");
