@@ -287,9 +287,21 @@ test("mobile 390 x 844 : construction au doigt, pincement, cibles et aucun debor
   expect(dockBox).not.toBeNull();
   expect(dockBox!.width).toBeGreaterThanOrEqual(44);
   expect(dockBox!.height).toBeGreaterThanOrEqual(44);
+  const hudSizes = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".st-topright .st-speed")].map((el) => {
+      const rect = el.getBoundingClientRect();
+      return { label: el.getAttribute("aria-label") || el.title || "", w: rect.width, h: rect.height };
+    }),
+  );
+  expect(hudSizes.length).toBeGreaterThanOrEqual(6);
+  for (const item of hudSizes) {
+    expect(item.w, `${item.label} : largeur`).toBeGreaterThanOrEqual(44);
+    expect(item.h, `${item.label} : hauteur`).toBeGreaterThanOrEqual(44);
+  }
 
   // Pincement a deux doigts : zoome la scene 3D, puis un glissement deplace la camera.
   const cdp = await context.newCDPSession(page);
+  const scaleBefore = await page.evaluate(() => window.visualViewport?.scale ?? 1);
   const canvasBox = await page.locator("canvas").boundingBox();
   expect(canvasBox).not.toBeNull();
   const cx = canvasBox!.x + canvasBox!.width / 2;
@@ -323,6 +335,8 @@ test("mobile 390 x 844 : construction au doigt, pincement, cibles et aucun debor
   }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect.poll(async () => (await camState()).zoom).toBeGreaterThan(beforePinch.zoom + 0.1);
+  const scaleAfterPinch = await page.evaluate(() => window.visualViewport?.scale ?? 1);
+  expect(scaleAfterPinch).toBeCloseTo(scaleBefore, 3);
 
   const beforePan = await camState();
   await cdp.send("Input.dispatchTouchEvent", {

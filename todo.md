@@ -1,3 +1,10 @@
+## Correctif tactile 1.4.1 (24/12/2026)
+
+- [x] Boutons `.st-speed`, `.st-x`, `.st-seg` du HUD portés à 44 px minimum.
+- [x] `main { touch-action: pan-x pan-y }` : le zoom de page ne part plus d'un pincement sur les zones d'interface.
+- [x] Test E2E mobile des cibles du HUD et de `visualViewport.scale` stable.
+- [ ] Validation sur smartphone Android reel (installation PWA, mode avion, rotation, tactile).
+
 ## PWA et confort mobile 1.4.0 (24/12/2026)
 
 - [x] Manifeste PWA, icones 192/512/maskable et metadonnees iOS/Android.

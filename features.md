@@ -1,5 +1,11 @@
 # Fonctionnalités de L'Atelier des Lutins
 
+## Version 1.4.1
+
+- ✅ Boutons du HUD (vitesse, pause, son, aide, fermeture) à 44 px minimum sur mobile et pointeur grossier
+- ✅ Pincement sur les zones d'interface neutralisé par `touch-action: pan-x pan-y`, sans bloquer le défilement ni le pincement caméra du canvas
+- ✅ 32 tests Vitest et 11 E2E Playwright (HUD 44 px et `visualViewport.scale` stable pendant le pincement)
+
 ## Version 1.4.0
 
 - ✅ PWA installable : manifeste, icones 192/512/maskable, service worker avec precache du jeu et hors ligne apres la premiere visite

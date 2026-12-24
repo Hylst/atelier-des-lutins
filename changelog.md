@@ -1,3 +1,9 @@
+# Version 1.4.1 (24/12/2026)
+
+- HUD tactile : boutons de vitesse 1x/2x/3x, pause, son, aide et fermeture des panneaux portés à 44 px minimum en largeur et en hauteur sur pointeur grossier et mobile.
+- Zoom de page neutralisé sur les zones d'interface (`touch-action: pan-x pan-y` sur le conteneur principal) : le pincement à deux doigts reste réservé à la caméra du canvas et le défilement des panneaux reste possible.
+- Test E2E mobile étendu aux boutons `.st-speed` du HUD et à l'absence de zoom de page pendant le pincement.
+
 # Version 1.4.0 (24/12/2026)
 
 - PWA installable et hors ligne : manifeste, icones 192, 512 et maskable, service worker genere au build qui precache le HTML, les icones, les polices et les ressources locales du jeu ; cache versionne par hash et purge des anciens caches a l'activation.
