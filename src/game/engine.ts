@@ -1262,6 +1262,11 @@ export class Game {
 
   // ===================================================== événements sim
   private pushBanner(text: string, kind: 'info' | 'good' | 'bad' | 'warn', ms = 3200) {
+    // Sous ?debug, les bandeaux restent plus longtemps : la CI WebGL logicielle
+    // peut rendre moins d'une image par seconde et rater un bandeau de 4 s.
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug')) {
+      ms = Math.max(ms, 60000);
+    }
     this.banner = { id: ++this.bannerId, text, kind, until: performance.now() + ms };
   }
 

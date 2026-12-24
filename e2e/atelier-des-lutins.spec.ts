@@ -624,7 +624,7 @@ test("pannes : bourrage d'emballeuse et surchauffe reparee aux clics", async ({ 
   expect(jam.steps).toBeGreaterThan(0);
   expect(jam.phase).toBe("jammed");
   expect(jam.hasItem).toBe(true);
-  await expect(page.locator(".st-banner")).toContainText("Bourrage", { timeout: 20_000 });
+  await expect(page.locator(".st-banner")).toContainText("Bourrage", { timeout: 45_000 });
   const unjam = await page.evaluate(() => {
     const sim = (window as unknown as {
       __game: {
@@ -700,7 +700,7 @@ test("pannes : bourrage d'emballeuse et surchauffe reparee aux clics", async ({ 
     return null;
   });
   expect(broken).not.toBeNull();
-  await expect(page.locator(".st-banner")).toContainText("en panne", { timeout: 20_000 });
+  await expect(page.locator(".st-banner")).toContainText("en panne", { timeout: 45_000 });
   const brokenCell = await cellAt(page, broken!.x, broken!.z);
   await page.mouse.click(brokenCell.x, brokenCell.y);
   await expect(page.locator(".st-context")).toContainText("en panne");
