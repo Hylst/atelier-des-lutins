@@ -1,5 +1,12 @@
 # Fonctionnalités de L'Atelier des Lutins
 
+## Version 1.4.0
+
+- ✅ PWA installable : manifeste, icones 192/512/maskable, service worker avec precache du jeu et hors ligne apres la premiere visite
+- ✅ Cache versionne par hash du contenu et purge des anciens caches a l'activation, sans rechargement force
+- ✅ Zones sures et unites dynamiques sur dock, bouton Orienter, barre d'ordres et HUD, `pointercancel` libere les commandes tactiles
+- ✅ 32 tests Vitest et 11 E2E Playwright (hors ligne, matrice mobile et paysage, bureau 1920 x 1080)
+
 - **Chaîne de production** : tapis roulants, distributeurs de bois, tissu ou électronique, établis, cabines de peinture rouge, bleue ou verte, emballeuses et catapultes.
 - **Trieurs intelligents** : alternance gauche/droite, trois sorties ou filtre par couleur, matière, jouet, emballage ou état.
 - **Commandes** : lettres d'enfants avec jouet, couleur et emballage, récompense en or, pénalité en cas d'expiration.

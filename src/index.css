@@ -625,11 +625,11 @@ button {
   .st-title { font-size: 40px; }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (pointer: coarse) {
   .st-topbar {
-    left: 8px;
-    right: 8px;
-    top: 8px;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    top: max(8px, env(safe-area-inset-top));
     flex-direction: column-reverse;
     align-items: stretch;
     gap: 6px;
@@ -641,7 +641,7 @@ button {
   .st-orders { max-width: 100%; flex: none; }
   .st-orders-row { gap: 6px; }
   .st-orders .st-card { width: 96px; padding: 6px; flex-shrink: 0; }
-  .st-dockwrap { left: 8px; right: 8px; bottom: 8px; transform: none; }
+  .st-dockwrap { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); transform: none; }
   .st-dockwrap > .st-wood {
     display: grid;
     grid-template-columns: 52px repeat(4, minmax(0, 1fr));
@@ -692,8 +692,8 @@ button {
   .st-dockwrap > .st-wood { grid-template-columns: 46px repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; }
   .st-dock { min-height: 48px; }
   .st-orient { min-height: 48px; }
-  .st-topbar { top: 6px; left: 6px; right: 6px; }
-  .st-dockwrap { left: 6px; right: 6px; bottom: 6px; }
+  .st-topbar { top: max(6px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left)); right: max(6px, env(safe-area-inset-right)); }
+  .st-dockwrap { left: max(6px, env(safe-area-inset-left)); right: max(6px, env(safe-area-inset-right)); bottom: max(6px, env(safe-area-inset-bottom)); }
   .st-bannerwrap { top: 240px !important; }
   .st-hint { font-size: 11.5px; padding: 6px 10px; }
 }

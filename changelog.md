@@ -1,3 +1,9 @@
+# Version 1.4.0 (24/12/2026)
+
+- PWA installable et hors ligne : manifeste, icones 192, 512 et maskable, service worker genere au build qui precache le HTML, les icones, les polices et les ressources locales du jeu ; cache versionne par hash et purge des anciens caches a l'activation.
+- Zones sures `env(safe-area-inset-*)` et unites dynamiques sur dock, bouton Orienter, barre d'ordres et HUD, liberation des entrees tactiles sur `pointercancel`.
+- Tests : 32 tests Vitest dont 4 sur le manifeste et le service worker, 11 E2E Playwright dont un rechargement hors ligne et une matrice responsive ; build environ 944 Ko (250 Ko gzip).
+
 # Version 1.3.0 (23/12/2026)
 
 - Volumes Musique et Effets séparés et persistés dans `atelier-des-lutins-v1`, sourdine conservée ; bus Musique (ambiance, mélodie) et Effets dédiés.

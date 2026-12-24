@@ -9,3 +9,5 @@ La simulation est déterministe et testée indépendamment du rendu. La sauvegar
 Jeu imaginé et dirigé par Geoffroy Streit (Hylst), avec l'aide d'une IA. Graphismes générés par IA, sons synthétisés en Web Audio.
 
 Le panneau Réglages (menu ou aide) règle les volumes Musique et Effets séparément et la qualité graphique Auto, Basse ou Haute ; ces réglages, la difficulté, la campagne et la nuit en cours sont conservés dans `atelier-des-lutins-v1`.
+
+Le jeu est installable comme PWA et se relance hors ligne apres une premiere visite.
